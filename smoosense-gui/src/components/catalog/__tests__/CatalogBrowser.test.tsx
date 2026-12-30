@@ -1,44 +1,65 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import CatalogBrowser from '../CatalogBrowser'
 
-// The letters of "clips" are scattered through the first dataset's names.
-const catalog = { catalog_lists: ['images', 'prompts'], other: ['clips'] }
-
-beforeAll(() => {
-  // cmdk measures and scrolls its list, which jsdom does not implement.
-  global.ResizeObserver = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  }
-  Element.prototype.scrollIntoView = jest.fn()
+const table = (name: string, rows: number, version: number, updated: number, media = false) => ({
+  name,
+  cnt_rows: rows,
+  cnt_columns: 3,
+  version,
+  updated,
+  media,
 })
+const names: Record<string, string[]> = { archive: ['clips'], demo: ['images', 'notes'] }
+const listed: Record<string, unknown[]> = {
+  archive: [table('clips', 4, 2, 1_700_000_000)],
+  demo: [table('images', 12, 7, 1_800_000_000, true), table('notes', 1500, 1, 1_750_000_000)],
+}
 
 beforeEach(() => {
-  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => catalog })
+  global.fetch = jest.fn(async (url: string) => {
+    const namespace = new URL(url, 'http://viewer.test').searchParams.get('dbPath')
+    return { ok: true, json: async () => (namespace ? listed[namespace] : names) }
+  }) as unknown as typeof fetch
+  window.history.replaceState(null, '', '/')
 })
 
+const namespaces = () =>
+  within(screen.getByLabelText('Namespaces'))
+    .getAllByRole('button')
+    .filter((button) => button.hasAttribute('aria-current'))
+const tables = () => [...screen.getByLabelText('Tables').querySelectorAll('[data-table]')]
+
 describe('CatalogBrowser', () => {
-  it('shows one row for each dataset and finds a dataset by a table it holds', async () => {
+  it('opens the namespace changed most recently and lists its tables with their details', async () => {
     render(<CatalogBrowser />)
 
-    expect(await screen.findAllByRole('option')).toHaveLength(2)
-    fireEvent.change(screen.getByPlaceholderText('Find a dataset or a table...'), { target: { value: 'clips' } })
-
-    const found = screen.getAllByRole('option')
-    expect(found).toHaveLength(1)
-    expect(found[0].textContent).toContain('other')
+    const images = await screen.findByText('images')
+    expect(namespaces().map((row) => row.querySelector('strong')?.textContent)).toEqual(['demo', 'archive'])
+    expect(namespaces()[0].getAttribute('aria-current')).toBe('true')
+    const row = images.closest('[data-table]') as HTMLElement
+    expect(row.textContent).toContain('12')
+    expect(row.textContent).toContain('v7')
+    expect(within(row).getByLabelText('Open images gallery')).toBeTruthy()
+    expect(tables().map((found) => found.getAttribute('data-table'))).toEqual(['images', 'notes'])
   })
 
-  it('lists the open table\'s dataset first, to move between its tables', async () => {
-    render(<CatalogBrowser current="catalog_lists/prompts.lance" />)
+  it('sorts the tables by a column and narrows both lists by a table\'s name', async () => {
+    render(<CatalogBrowser />)
+    await screen.findByText('images')
 
-    const rows = await screen.findAllByRole('option')
-    expect(rows.map((row) => row.getAttribute('data-value'))).toEqual([
-      'catalog_lists/images',
-      'catalog_lists/prompts',
-      'catalog_lists',
-      'other',
-    ])
+    fireEvent.click(within(screen.getByLabelText('Tables')).getByRole('button', { name: /Rows/ }))
+    expect(tables().map((found) => found.getAttribute('data-table'))).toEqual(['notes', 'images'])
+
+    fireEvent.change(screen.getByLabelText('Search namespaces and tables'), { target: { value: 'clips' } })
+    expect(namespaces().map((row) => row.querySelector('strong')?.textContent)).toEqual(['archive'])
+    expect(tables().map((found) => found.getAttribute('data-table'))).toEqual(['clips'])
+  })
+
+  it('opens on the namespace of the table that is open and marks that table', async () => {
+    render(<CatalogBrowser current="archive/clips.lance" />)
+
+    const clips = await screen.findByText('clips')
+    expect(clips.closest('a')?.getAttribute('aria-current')).toBe('page')
+    expect(window.location.search).toBe('')
   })
 })

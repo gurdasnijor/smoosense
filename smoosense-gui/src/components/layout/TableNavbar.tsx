@@ -73,8 +73,8 @@ export default function TableNavbar() {
         icon={<Database />}
         tooltip="Open another table"
         title="Open another table"
-        width="640px"
-        height="80vh"
+        width="90vw"
+        height="85vh"
         buttonClassName="h-8 px-2"
       >
         <CatalogBrowser current={tablePath ?? undefined} />
