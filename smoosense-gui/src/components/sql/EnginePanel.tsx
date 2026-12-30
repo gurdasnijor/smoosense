@@ -1,7 +1,7 @@
 'use client'
 
 import { v4 as uuid } from 'uuid'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import _ from 'lodash'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,8 @@ import {
   type FieldValue,
 } from '@/lib/api/engines'
 
+/** The keys that run the editor's statement. */
+export const SHORTCUT = 'Cmd+Enter or Ctrl+Enter'
 const SAVED_RUN = 'smoosense.engineRun'
 const SELECT = 'h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm'
 
@@ -196,16 +198,22 @@ function FieldInput({
   )
 }
 
-/** The buttons of an engine. An action with inputs, or one that writes, asks first. */
+/**
+ * The buttons of an engine. An action with inputs, or one that writes, asks first.
+ * The editor's shortcut presses the action that takes any statements, or else the first that takes SQL,
+ * and pressed again in the question it confirms.
+ */
 export function EngineActions({
   engine,
   sql,
   busy,
+  shortcut,
   onRun,
 }: {
   engine: Engine
   sql: string
   busy: boolean
+  shortcut: MutableRefObject<() => void>
   onRun: (action: EngineAction, args: Record<string, FieldValue>) => void
 }) {
   const [asking, setAsking] = useState<EngineAction | null>(null)
@@ -219,6 +227,19 @@ export function EngineActions({
       setAsking(action)
     } else onRun(action, {})
   }
+  const confirm = () => {
+    if (!asking || !ready) return
+    onRun(asking, args as Record<string, FieldValue>)
+    setAsking(null)
+  }
+
+  const primary =
+    engine.actions.find((action) => action.sql === 'script') ??
+    engine.actions.find((action) => action.sql !== null) ??
+    null
+  shortcut.current = () => {
+    if (primary && !busy && !asking && sql.trim()) choose(primary)
+  }
 
   return (
     <>
@@ -227,7 +248,7 @@ export function EngineActions({
           key={action.name}
           onClick={() => choose(action)}
           disabled={busy || (action.sql !== null && !sql.trim())}
-          title={action.description || undefined}
+          title={[action.description, action === primary ? `(${SHORTCUT})` : ''].join(' ').trim() || undefined}
           className={`${action.sql ? CLS.BUTTON_PRIMARY : CLS.BUTTON_SECONDARY} flex items-center gap-2`}
         >
           {action.label}
@@ -236,7 +257,11 @@ export function EngineActions({
       ))}
       <Dialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
         {asking && (
-          <DialogContent>
+          <DialogContent
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') confirm()
+            }}
+          >
             <DialogHeader>
               <DialogTitle>
                 {asking.label}
@@ -261,14 +286,7 @@ export function EngineActions({
               <Button className={CLS.BUTTON_SECONDARY} onClick={() => setAsking(null)} autoFocus>
                 Cancel
               </Button>
-              <Button
-                className={CLS.BUTTON_PRIMARY}
-                disabled={!ready}
-                onClick={() => {
-                  onRun(asking, args as Record<string, FieldValue>)
-                  setAsking(null)
-                }}
-              >
+              <Button className={CLS.BUTTON_PRIMARY} disabled={!ready} title={`(${SHORTCUT})`} onClick={confirm}>
                 {asking.label}
               </Button>
             </DialogFooter>

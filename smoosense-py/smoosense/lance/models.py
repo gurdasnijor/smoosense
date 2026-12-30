@@ -12,6 +12,7 @@ class TableInfo(BaseModel):
     version: int | None = Field(default=None, description="Current version of the table")
     updated: int | None = Field(default=None, description="Unix timestamp of the current version")
     media: bool | None = Field(default=None, description="Whether the table has blob columns")
+    columns: list[str] | None = Field(default=None, description="Names of the table's columns")
 
 
 class VersionInfo(BaseModel):

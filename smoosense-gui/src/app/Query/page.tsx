@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useAppSelector } from '@/lib/hooks'
 import NavbarSkeleton from '@/components/layout/NavbarSkeleton'
 import SqlQueryPanel from '@/components/sql/SqlQueryPanel'
@@ -25,6 +25,27 @@ function QueryPageInner() {
       .then(setTables)
       .catch((error) => console.error(error))
   }, [])
+
+  // Each table's columns, for the editor to offer. The names alone arrive first.
+  const [columns, setColumns] = useState<Record<string, string[]>>({})
+  useEffect(() => {
+    setColumns({})
+    if (!namespace) return
+    let current = true
+    fetch(`${API_PREFIX}/lance/list-tables?dbPath=${encodeURIComponent(namespace)}`)
+      .then((response) => (response.ok ? response.json() : []))
+      .then((listed: { name: string; columns: string[] | null }[]) => {
+        if (current) setColumns(Object.fromEntries(listed.map((table) => [table.name, table.columns ?? []])))
+      })
+      .catch((error) => console.error(error))
+    return () => {
+      current = false
+    }
+  }, [namespace])
+  const readable = useMemo(
+    () => Object.fromEntries(((namespace && tables[namespace]) || []).map((name) => [name, columns[name] ?? []])),
+    [namespace, tables, columns],
+  )
 
   // The address holds the namespace, so a reload and the return from signing in keep it.
   const choose = (next: string) => window.location.assign(catalogQueryUrl(next))
@@ -55,14 +76,20 @@ function QueryPageInner() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-1 text-xs">
           <span className="text-muted-foreground">Tables</span>
           {tables[namespace].map((name) => (
-            <a key={name} className="hover:underline" href={catalogTableUrl(namespace, name)} target="_blank">
+            <a
+              key={name}
+              className="hover:underline"
+              href={catalogTableUrl(namespace, name)}
+              target="_blank"
+              title={columns[name]?.join(', ')}
+            >
               {name}
             </a>
           ))}
         </div>
       )}
       <main className="flex-1 min-h-0">
-        <SqlQueryPanel />
+        <SqlQueryPanel tables={readable} />
       </main>
     </div>
   )

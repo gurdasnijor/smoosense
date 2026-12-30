@@ -317,6 +317,7 @@ def catalog_blueprint(catalog: Catalog) -> Blueprint:
                 version=ds.version,
                 updated=int(ds.get_version()["timestamp"].timestamp()),
                 media=bool(blob_columns(ds.schema)),
+                columns=ds.schema.names,
             ).model_dump()
 
         names = catalog.tables(namespace)

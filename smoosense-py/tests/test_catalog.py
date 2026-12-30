@@ -67,8 +67,17 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(self.http.get("/api/catalog").json, {"demo": ["images", "notes"]})
         tables = {t["name"]: t for t in self.http.get("/api/lance/list-tables?dbPath=demo").json}
         self.assertEqual(
-            {k: tables["images"][k] for k in ("cnt_rows", "cnt_columns", "version", "media")},
-            {"cnt_rows": 1, "cnt_columns": 2, "version": 1, "media": True},
+            {
+                k: tables["images"][k]
+                for k in ("cnt_rows", "cnt_columns", "version", "media", "columns")
+            },
+            {
+                "cnt_rows": 1,
+                "cnt_columns": 2,
+                "version": 1,
+                "media": True,
+                "columns": ["label", "file"],
+            },
         )
         self.assertEqual(
             tables["images"]["updated"], int(first.get_version()["timestamp"].timestamp())
