@@ -7,13 +7,18 @@ import { setSqlQuery, setSqlResult } from '@/lib/features/ui/uiSlice'
 import { executeQuery, generateSqlKey, type RowObject, type QueryResult } from '@/lib/api/queries'
 import BasicAGTable from '@/components/common/BasicAGTable'
 import CodeMirror from '@uiw/react-codemirror'
-import { sql } from '@codemirror/lang-sql'
+import { sql, StandardSQL } from '@codemirror/lang-sql'
+import { completeFromList } from '@codemirror/autocomplete'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { Button } from '@/components/ui/button'
 import { ResizablePanels } from '@/components/ui/resizable-panels'
 import { Play, Loader2 } from 'lucide-react'
 import { CLS } from '@/lib/utils/styles'
 import { useTheme } from 'next-themes'
+import { fetchEngineFunctions, fetchEngines, hasEngines, type Engine, type EngineFunction } from '@/lib/api/engines'
+import { EngineActions, EngineOutput, useEngineRun } from './EnginePanel'
+
+const SELECT = 'h-8 rounded-md border border-input bg-transparent px-2 text-sm'
 
 export default function SqlQueryPanel() {
   const tablePath = useAppSelector((state) => state.ui.tablePath)
@@ -27,6 +32,65 @@ export default function SqlQueryPanel() {
   const [currentResult, setCurrentResult] = useState<QueryResult | null>(null)
   const [elapsedTime, setElapsedTime] = useState(0)
   const [startTime, setStartTime] = useState<number | null>(null)
+
+  // Engines the server offers besides DuckDB. The editor and its statement are shared.
+  const [engines, setEngines] = useState<Engine[]>([])
+  const [engineName, setEngineName] = useState('')
+  const [functions, setFunctions] = useState<EngineFunction[]>([])
+  const engine = engines.find((candidate) => candidate.name === engineName) ?? null
+  const engineRun = useEngineRun(engine, tablePath)
+
+  useEffect(() => {
+    if (!hasEngines()) return
+    fetchEngines().then(setEngines).catch((error) => console.error(error))
+  }, [])
+
+  useEffect(() => {
+    setFunctions([])
+    if (!engine?.functions) return
+    let current = true
+    fetchEngineFunctions(engine.name)
+      .then((loaded) => current && setFunctions(loaded))
+      .catch((error) => console.error(error))
+    return () => {
+      current = false
+    }
+  }, [engine])
+
+  // Each engine names tables its own way. Swap the statement only while it is still a starter.
+  const starter = (candidate: Engine | null) => {
+    if (!tablePath) return null
+    if (!candidate) return `SELECT * FROM '${tablePath}' LIMIT 10`
+    const name = tablePath.split('/').pop()?.replace(/\.lance$/, '') ?? ''
+    return candidate.starter?.replaceAll('{table}', name) ?? null
+  }
+  const switchEngine = (name: string) => {
+    const next = engines.find((candidate) => candidate.name === name) ?? null
+    const replacement = starter(next)
+    if (replacement && (!sqlQuery.trim() || sqlQuery === starter(engine))) dispatch(setSqlQuery(replacement))
+    setEngineName(name)
+  }
+
+  const extensions = useMemo(
+    () => [
+      sql(),
+      ...(functions.length
+        ? [
+            StandardSQL.language.data.of({
+              autocomplete: completeFromList(
+                functions.map((f) => ({
+                  label: f.name,
+                  type: 'function',
+                  detail: f.signature,
+                  info: f.description || undefined,
+                })),
+              ),
+            }),
+          ]
+        : []),
+    ],
+    [functions],
+  )
 
   // Load initial results from Redux store
   useEffect(() => {
@@ -120,27 +184,77 @@ export default function SqlQueryPanel() {
   const sqlEditorPanel = (
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between px-3 py-1 border-b border-border bg-muted/30">
-        <h3 className="text-sm font-semibold">
-          Query with <a href="https://duckdb.org/docs/stable/sql/introduction" target="_blank" className={CLS.HYPERLINK}>duckdb SQL</a>
-        </h3>
-        <Button
-          onClick={handleExecuteQuery}
-          disabled={isLoading || !sqlQuery.trim()}
-          className={`${CLS.BUTTON_PRIMARY} flex items-center gap-2`}
-        >
-          {isLoading ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
-          ) : (
-            <Play className="h-3 w-3" />
+        <h3 className="text-sm font-semibold flex items-center gap-2">
+          Query with{' '}
+          {engines.length > 0 && (
+            <select
+              className={SELECT}
+              aria-label="SQL engine"
+              value={engineName}
+              onChange={(event) => switchEngine(event.target.value)}
+            >
+              <option value="">DuckDB</option>
+              {engines.map((candidate) => (
+                <option key={candidate.name} value={candidate.name}>
+                  {candidate.label}
+                </option>
+              ))}
+            </select>
           )}
-          Run Query
-        </Button>
+          {engine ? (
+            engine.docs && <a href={engine.docs} target="_blank" className={CLS.HYPERLINK}>SQL reference</a>
+          ) : (
+            <a href="https://duckdb.org/docs/stable/sql/introduction" target="_blank" className={CLS.HYPERLINK}>duckdb SQL</a>
+          )}
+          {engine && engine.examples.length > 0 && (
+            <select
+              className={SELECT}
+              aria-label="Load an example"
+              value=""
+              onChange={(event) => {
+                const example = engine.examples[Number(event.target.value)]
+                if (example) dispatch(setSqlQuery(example.sql))
+              }}
+            >
+              <option value="">Examples</option>
+              {engine.examples.map((example, index) => (
+                <option key={example.label} value={index}>
+                  {example.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </h3>
+        <div className="flex items-center gap-2">
+          {engine ? (
+            <EngineActions
+              engine={engine}
+              tablePath={tablePath}
+              sql={sqlQuery}
+              busy={engineRun.busy}
+              onRun={(action, args) => void engineRun.start(action, sqlQuery, args)}
+            />
+          ) : (
+            <Button
+              onClick={handleExecuteQuery}
+              disabled={isLoading || !sqlQuery.trim()}
+              className={`${CLS.BUTTON_PRIMARY} flex items-center gap-2`}
+            >
+              {isLoading ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Play className="h-3 w-3" />
+              )}
+              Run Query
+            </Button>
+          )}
+        </div>
       </div>
       <div className="flex-1 overflow-hidden">
         <CodeMirror
           value={sqlQuery}
           onChange={(value) => dispatch(setSqlQuery(value))}
-          extensions={[sql()]}
+          extensions={extensions}
           theme={isDark ? oneDark : undefined}
           height="100%"
           placeholder="Enter your SQL query here..."
@@ -229,7 +343,11 @@ export default function SqlQueryPanel() {
         className="h-full"
       >
         {sqlEditorPanel}
-        {resultsPanel}
+        {engine ? (
+          <EngineOutput engine={engine} run={engineRun.run} error={engineRun.error} busy={engineRun.busy} />
+        ) : (
+          resultsPanel
+        )}
       </ResizablePanels>
     </div>
   )

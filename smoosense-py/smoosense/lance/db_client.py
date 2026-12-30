@@ -47,14 +47,14 @@ class LanceDBClient:
             List of TableInfo models
         """
         table_names = self.db.table_names()
-        logger.info(f"Found {len(table_names)} tables: {table_names}")
+        logger.info(f"Found {len(list(table_names))} tables: {table_names}")
 
         tables_info: list[TableInfo] = []
         for table_name in table_names:
             try:
                 table = self.db.open_table(table_name)
-                cnt_versions = len(table.list_versions())
-                cnt_indices = len(table.list_indices())
+                cnt_versions = len(list(table.list_versions()))
+                cnt_indices = len(list(table.list_indices()))
 
                 tables_info.append(
                     TableInfo(

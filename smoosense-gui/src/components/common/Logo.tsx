@@ -23,7 +23,7 @@ export default function Logo({ mini = false, linkToLanding = false }: LogoProps)
   const isDark = mounted && (theme === 'dark' || (theme === 'system' && systemTheme === 'dark'))
 
   // Determine image source based on mini prop and theme
-  const imgSrc = `https://cdn.smoosense.ai/${mini ? 'oo' : 'SmooSense'}-${isDark ? 'dark' : 'light'}.svg`
+  const imgSrc = `/${mini ? 'oo' : 'SmooSense'}-${isDark ? 'dark' : 'light'}.svg`
 
   // Determine href based on linkToLanding prop
   const href = linkToLanding ? 'https://smoosense.ai' : (pathname === '/' ? 'https://smoosense.ai' : '/')

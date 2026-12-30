@@ -31,7 +31,7 @@ describe('uiSlice', () => {
     expect(state.activeTab).toBe('Table')
     expect(state.cropMediaToFitCover).toBe(false)
     expect(state.galleryVideoMuted).toBe(true)
-    expect(state.autoPlayAllVideos).toBe(true)
+    expect(state.autoPlayAllVideos).toBe(false)
     expect(state.showRowDetailsPanel).toBe(true)
   })
 })

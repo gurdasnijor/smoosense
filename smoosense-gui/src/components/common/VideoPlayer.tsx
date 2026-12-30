@@ -3,6 +3,7 @@
 import { memo, useRef, useEffect, useState } from 'react'
 import { useAppSelector } from '@/lib/hooks'
 import { Play } from 'lucide-react'
+import { videoPosterUrl } from '@/lib/utils/urlUtils'
 
 export interface VideoPlayerProps {
   src: string
@@ -20,6 +21,10 @@ const VideoPlayer = memo(function VideoPlayer({
   const videoRef = useRef<HTMLVideoElement>(null)
   const [isPlaying, setIsPlaying] = useState(false)
   const [hasError, setHasError] = useState(false)
+  // A touch screen has no hover, so it gets the native controls.
+  const [isTouch, setIsTouch] = useState(false)
+  useEffect(() => setIsTouch(window.matchMedia('(pointer: coarse)').matches), [])
+  const poster = videoPosterUrl(src)
 
   // Get Redux state for video settings
   const galleryVideoMuted = useAppSelector((state) => state.ui.galleryVideoMuted)
@@ -80,7 +85,7 @@ const VideoPlayer = memo(function VideoPlayer({
       setIsPlaying(false)
     }
 
-    if (videoRef.current && showControlsAtHover) {
+    if (videoRef.current && showControlsAtHover && !isTouch) {
       videoRef.current.controls = false
     }
   }
@@ -110,8 +115,10 @@ const VideoPlayer = memo(function VideoPlayer({
         muted={galleryVideoMuted}
         autoPlay={shouldAutoPlay}
         loop={true}
-        preload="auto"
-        controls={false}
+        preload={poster ? 'none' : 'metadata'}
+        poster={poster}
+        playsInline
+        controls={isTouch}
         onError={handleError}
         onLoadedData={handleLoadedData}
       />

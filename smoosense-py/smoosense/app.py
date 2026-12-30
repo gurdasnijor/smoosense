@@ -1,5 +1,6 @@
 import logging
 import os
+from typing import Any
 
 import boto3
 from botocore.client import BaseClient
@@ -32,7 +33,14 @@ class SmooSenseApp:
         s3_client: BaseClient | None = None,
         s3_prefix_to_save_shareable_link: str = "",
         folder_shortcuts: dict[str, str] | None = None,
+        catalog: Any = None,
+        engines: Any = None,
     ):
+        # A smoosense.catalog.Catalog. The app then serves only its tables: no file system,
+        # S3 or shell routes.
+        self.catalog = catalog
+        # smoosense.engines.Engine objects: what the Query tab can run besides DuckDB.
+        self.engines = list(engines or [])
         self.s3_client = s3_client if s3_client is not None else boto3.client("s3")
 
         # Check if S3/AWS configuration is available
@@ -59,6 +67,8 @@ class SmooSenseApp:
             "S3_PREFIX_TO_SAVE_SHAREABLE_LINK": s3_prefix_to_save_shareable_link,
             "FOLDER_SHORTCUTS": folder_shortcuts or {},
             "LOCAL_FOLDER_PREFIX": self.local_folder_prefix,
+            "CATALOG": catalog is not None,
+            "ENGINES": bool(engines),
         }
 
     def _is_local_request(self) -> bool:
@@ -124,6 +134,18 @@ class SmooSenseApp:
 
         # Register blueprints
         app.register_blueprint(auth_bp, url_prefix="/auth")
+        if self.engines:
+            from smoosense.engines import engines_blueprint
+
+            reread = self.catalog.forget if self.catalog is not None else None
+            app.register_blueprint(engines_blueprint(self.engines, reread))
+        if self.catalog is not None:
+            from smoosense.catalog import catalog_blueprint
+
+            app.register_blueprint(pages_bp, url_prefix="")
+            app.register_blueprint(catalog_blueprint(self.catalog))
+            return app
+
         app.register_blueprint(query_bp, url_prefix="/api")
         app.register_blueprint(fs_bp, url_prefix="/api")
         app.register_blueprint(numpy_bp, url_prefix="/api")
