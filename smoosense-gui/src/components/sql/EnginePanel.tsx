@@ -199,9 +199,9 @@ function FieldInput({
 }
 
 /**
- * The buttons of an engine. An action with inputs, or one that writes, asks first.
+ * The buttons of an engine. An action with inputs asks for them first. Any other runs at once.
  * The editor's shortcut presses the action that takes any statements, or else the first that takes SQL,
- * and pressed again in the question it confirms.
+ * and pressed again in an action's form it submits.
  */
 export function EngineActions({
   engine,
@@ -222,7 +222,7 @@ export function EngineActions({
   const ready = asking?.fields.every((field) => args[field.name] !== undefined) ?? false
 
   const choose = (action: EngineAction) => {
-    if (action.fields.length || action.writes) {
+    if (action.fields.length) {
       setArgs({})
       setAsking(action)
     } else onRun(action, {})
@@ -252,7 +252,7 @@ export function EngineActions({
           className={`${action.sql ? CLS.BUTTON_PRIMARY : CLS.BUTTON_SECONDARY} flex items-center gap-2`}
         >
           {action.label}
-          {action.fields.length || action.writes ? '…' : ''}
+          {action.fields.length ? '…' : ''}
         </Button>
       ))}
       <Dialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>

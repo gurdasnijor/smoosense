@@ -16,6 +16,7 @@ export interface EngineAction {
   /** What the action takes from the editor: one SELECT, any statements, or nothing. */
   sql: 'select' | 'script' | null
   fields: EngineField[]
+  /** The server rereads its tables after this action. */
   writes: boolean
 }
 
