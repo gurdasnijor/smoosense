@@ -37,6 +37,7 @@ export function createDefaultTestState(): RootState {
       umapNNeighbors: 15,
       umapMinDist: 0.1,
       tablePath: null,
+      namespace: null,
       rootFolder: '~',
       baseUrl: null,
       queryEngine: 'duckdb' as const,

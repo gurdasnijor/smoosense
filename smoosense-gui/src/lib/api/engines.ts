@@ -5,7 +5,7 @@ export interface EngineField {
   name: string
   label: string
   type: 'text' | 'number' | 'table' | 'row'
-  /** For a row: a DuckDB query, with {namespace} for the open table's namespace. */
+  /** For a row: a DuckDB query, with {namespace} for the namespace the editor is in. */
   options: string | null
 }
 
@@ -73,26 +73,27 @@ export class SignInRequired extends Error {}
 
 const DRAFT = 'smoosense.queryDraft'
 
-/** What the Query tab held when its visitor left to sign in. */
+/** What the editor held when its visitor left to sign in. */
 export interface QueryDraft {
   tablePath: string | null
+  namespace: string | null
   engine: string
   sql: string
 }
 
-/** Signing in leaves the page. Keep the Query tab's work for the return to this browser tab. */
+/** Signing in leaves the page. Keep the editor's work for the return to this browser tab. */
 export function keepDraft(draft: QueryDraft): void {
   sessionStorage.setItem(DRAFT, JSON.stringify(draft))
 }
 
-export function hasDraft(tablePath: string | null): boolean {
+export function hasDraft(tablePath: string | null, namespace: string | null): boolean {
   const draft: QueryDraft | null = JSON.parse(sessionStorage.getItem(DRAFT) || 'null')
-  return draft !== null && draft.tablePath === tablePath
+  return draft !== null && draft.tablePath === tablePath && draft.namespace === namespace
 }
 
-/** The kept work for this table, once. */
-export function takeDraft(tablePath: string | null): QueryDraft | null {
-  if (!hasDraft(tablePath)) return null
+/** The kept work for this table or namespace, once. */
+export function takeDraft(tablePath: string | null, namespace: string | null): QueryDraft | null {
+  if (!hasDraft(tablePath, namespace)) return null
   const draft: QueryDraft = JSON.parse(sessionStorage.getItem(DRAFT) as string)
   sessionStorage.removeItem(DRAFT)
   return draft
@@ -108,7 +109,13 @@ async function failure(response: Response): Promise<Error> {
 export async function submitEngineRun(
   engine: string,
   id: string,
-  body: { action: string; table: string | null; sql?: string; args: Record<string, FieldValue> },
+  body: {
+    action: string
+    table: string | null
+    namespace: string | null
+    sql?: string
+    args: Record<string, FieldValue>
+  },
 ): Promise<void> {
   const response = await fetch(runUrl(engine, id), {
     method: 'POST',

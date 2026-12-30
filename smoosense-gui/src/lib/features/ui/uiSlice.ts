@@ -11,6 +11,8 @@ interface UiState {
   umapNNeighbors: number
   umapMinDist: number
   tablePath: string | null
+  // The catalog namespace the Query page runs in. Null on a table's page.
+  namespace: string | null
   rootFolder: string | null
   baseUrl: string | null
   queryEngine: 'duckdb' | 'athena' | 'lance'
@@ -63,6 +65,7 @@ const initialState: UiState = {
   umapNNeighbors: 15,
   umapMinDist: 0.1,
   tablePath: null,
+  namespace: null,
   rootFolder: null,
   baseUrl: null,
   queryEngine: 'duckdb',

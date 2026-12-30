@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AlertCircle, Database, Loader2, Table } from 'lucide-react'
+import { AlertCircle, Database, Loader2, Table, Terminal } from 'lucide-react'
 import {
   Command,
   CommandEmpty,
@@ -30,6 +30,10 @@ export const catalogTableUrl = (namespace: string, table: string) =>
 
 export const catalogNamespaceUrl = (namespace: string) =>
   `./DB?dbPath=${encodeURIComponent(namespace)}`
+
+/** The SQL editor with no table open, in a namespace when one is given. */
+export const catalogQueryUrl = (namespace?: string) =>
+  namespace ? `./Query?namespace=${encodeURIComponent(namespace)}` : './Query'
 
 /** Every namespace and table of the catalog, with a filter. */
 export default function CatalogBrowser({ current }: { current?: string }) {
@@ -78,6 +82,13 @@ export default function CatalogBrowser({ current }: { current?: string }) {
               <span className="text-muted-foreground">
                 {names.length} {names.length === 1 ? 'table' : 'tables'}: versions, indices and previews
               </span>
+            </CommandItem>
+            <CommandItem
+              value={`${namespace} sql`}
+              onSelect={() => window.location.assign(catalogQueryUrl(namespace))}
+            >
+              <Terminal className="h-4 w-4 text-muted-foreground" />
+              <span className="text-muted-foreground">Write SQL in {namespace}</span>
             </CommandItem>
             {names.map((name) => (
               <CommandItem

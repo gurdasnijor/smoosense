@@ -60,7 +60,10 @@ function TableUrlParamsProviderInner({ children }: { children: React.ReactNode }
     // Check if searchParams has forEach method (URLSearchParams) or handle as mock object
     if (searchParams && typeof searchParams.forEach === 'function') {
       searchParams.forEach((value, key) => {
-        if (key !== 'tablePath' && key !== 'queryEngine') {
+        if (key === 'namespace') {
+          // A name, kept as written even when it reads as a number or a list.
+          batchUpdates[key] = value
+        } else if (key !== 'tablePath' && key !== 'queryEngine') {
           try {
             // Try to parse value based on expected type
             let parsedValue: unknown = value

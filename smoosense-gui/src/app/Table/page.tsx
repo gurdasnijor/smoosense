@@ -34,7 +34,7 @@ function TablePageInner() {
 
   // Back from signing in: reopen the Query tab, which restores what the visitor left there.
   useEffect(() => {
-    if (hasDraft(tablePath)) dispatch(setActiveTab('Query'))
+    if (hasDraft(tablePath, null)) dispatch(setActiveTab('Query'))
   }, [tablePath, dispatch])
 
   // Show row details panel only if both conditions are met

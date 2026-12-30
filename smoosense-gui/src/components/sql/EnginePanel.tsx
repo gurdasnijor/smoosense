@@ -34,14 +34,18 @@ import {
 const SAVED_RUN = 'smoosense.engineRun'
 const SELECT = 'h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm'
 
-/** `<namespace>/<table>` and its namespace, from a catalog table path. */
-function openTable(tablePath: string | null) {
+/** Where the editor is: a catalog table and its namespace, or the Query page's namespace alone. */
+function useOpen() {
+  const tablePath = useAppSelector((state) => state.ui.tablePath)
+  const chosen = useAppSelector((state) => state.ui.namespace)
   const table = tablePath?.endsWith('.lance') ? tablePath.slice(0, -'.lance'.length) : null
-  return { table, namespace: table?.includes('/') ? table.slice(0, table.lastIndexOf('/')) : null }
+  const namespace = table?.includes('/') ? table.slice(0, table.lastIndexOf('/')) : chosen
+  return { tablePath, table, namespace }
 }
 
 /** The run in flight or last finished, kept across reloads until another starts. */
-export function useEngineRun(engine: Engine | null, tablePath: string | null) {
+export function useEngineRun(engine: Engine | null) {
+  const { tablePath, table, namespace } = useOpen()
   const [run, setRun] = useState<EngineRun | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [busy, setBusy] = useState(false)
@@ -74,8 +78,9 @@ export function useEngineRun(engine: Engine | null, tablePath: string | null) {
     setBusy(false)
     if (!engine) return
     const saved = JSON.parse(sessionStorage.getItem(SAVED_RUN) || 'null')
-    if (saved?.engine === engine.name && saved?.tablePath === tablePath) void follow(engine.name, saved.id)
-  }, [engine, tablePath, follow])
+    if (saved?.engine === engine.name && saved?.tablePath === tablePath && saved?.namespace === namespace)
+      void follow(engine.name, saved.id)
+  }, [engine, tablePath, namespace, follow])
 
   const start = useCallback(
     async (action: EngineAction, sql: string, args: Record<string, FieldValue>) => {
@@ -88,18 +93,19 @@ export function useEngineRun(engine: Engine | null, tablePath: string | null) {
       try {
         await submitEngineRun(engine.name, id, {
           action: action.name,
-          table: openTable(tablePath).table,
+          table,
+          namespace,
           ...(action.sql ? { sql } : {}),
           args,
         })
-        sessionStorage.setItem(SAVED_RUN, JSON.stringify({ engine: engine.name, tablePath, id }))
+        sessionStorage.setItem(SAVED_RUN, JSON.stringify({ engine: engine.name, tablePath, namespace, id }))
         await follow(engine.name, id)
       } catch (err) {
         setError(err instanceof Error ? err : new Error(String(err)))
         setBusy(false)
       }
     },
-    [engine, tablePath, follow],
+    [engine, tablePath, table, namespace, follow],
   )
 
   return { run, error, busy, start }
@@ -123,7 +129,7 @@ function FieldInput({
     if (field.type !== 'table' && field.type !== 'row') return
     let current = true
     const load = async () => {
-      if (!namespace) throw new Error('Open a catalog table first')
+      if (!namespace) throw new Error('Choose a namespace first')
       if (field.type === 'table') {
         const response = await fetch(`${API_PREFIX}/catalog`)
         const tables: Record<string, string[]> = await response.json()
@@ -193,20 +199,18 @@ function FieldInput({
 /** The buttons of an engine. An action with inputs, or one that writes, asks first. */
 export function EngineActions({
   engine,
-  tablePath,
   sql,
   busy,
   onRun,
 }: {
   engine: Engine
-  tablePath: string | null
   sql: string
   busy: boolean
   onRun: (action: EngineAction, args: Record<string, FieldValue>) => void
 }) {
   const [asking, setAsking] = useState<EngineAction | null>(null)
   const [args, setArgs] = useState<Record<string, FieldValue | undefined>>({})
-  const { namespace } = openTable(tablePath)
+  const { namespace } = useOpen()
   const ready = asking?.fields.every((field) => args[field.name] !== undefined) ?? false
 
   const choose = (action: EngineAction) => {
@@ -302,6 +306,7 @@ export function EngineOutput({
 }) {
   const elapsed = useElapsed(run)
   const tablePath = useAppSelector((state) => state.ui.tablePath)
+  const namespace = useAppSelector((state) => state.ui.namespace)
   const sql = useAppSelector((state) => state.ui.sqlQuery)
   const label = engine.actions.find((action) => action.name === run?.action)?.label ?? run?.action
   const output = run?.output
@@ -332,7 +337,7 @@ export function EngineOutput({
             <a
               className={CLS.HYPERLINK}
               href={`/auth/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}
-              onClick={() => keepDraft({ tablePath, engine: engine.name, sql })}
+              onClick={() => keepDraft({ tablePath, namespace, engine: engine.name, sql })}
             >
               Sign in
             </a>{' '}
