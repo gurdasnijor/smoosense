@@ -105,7 +105,13 @@ export default function SqlQueryPanel({ tables = NO_TABLES }: { tables?: Record<
         Object.entries(tables).map(([name, columns]) => [
           name,
           {
-            self: { label: name, type: 'table', apply: engine || !namespace ? name : `'${namespace}/${name}.lance'` },
+            // A table comes before a column that starts the same, as after FROM.
+            self: {
+              label: name,
+              type: 'table',
+              boost: 1,
+              apply: engine || !namespace ? name : `'${namespace}/${name}.lance'`,
+            },
             children: columns,
           },
         ]),
