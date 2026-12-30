@@ -1,4 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
+import { setColumnFilter } from '@/lib/features/colDefs/agSlice'
 
 export interface ViewingState {
   pageSize: number
@@ -62,6 +63,12 @@ export const viewingSlice = createSlice({
       state.justClickedRowId = null
       state.samplingCondition = null
     },
+  },
+  extraReducers: (builder) => {
+    // A filter changes which rows there are, so the page it was on may no longer exist.
+    builder.addCase(setColumnFilter, (state) => {
+      state.pageNumber = 1
+    })
   },
 })
 

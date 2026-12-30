@@ -37,7 +37,7 @@ const SAVED_RUN = 'smoosense.engineRun'
 const SELECT = 'h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm'
 
 /** Where the editor is: a catalog table and its namespace, or the Query page's namespace alone. */
-function useOpen() {
+export function useOpen() {
   const tablePath = useAppSelector((state) => state.ui.tablePath)
   const chosen = useAppSelector((state) => state.ui.namespace)
   const table = tablePath?.endsWith('.lance') ? tablePath.slice(0, -'.lance'.length) : null

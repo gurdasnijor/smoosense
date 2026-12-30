@@ -5,6 +5,8 @@ export interface BaseAsyncDataState<T> {
   loading: boolean
   error: string | null
   needRefresh: boolean
+  // The newest fetch. An answer to an older one is dropped, however late it arrives.
+  latest?: string
 }
 
 interface CreateAsyncDataSliceOptions<T, P> {
@@ -85,17 +87,20 @@ export function createAsyncDataSlice<T, P = string>({
     },
     extraReducers: (builder) => {
       builder
-        .addCase(fetchThunk.pending, (state) => {
+        .addCase(fetchThunk.pending, (state, action) => {
+          state.latest = action.meta.requestId
           state.loading = true
           state.error = null
         })
         .addCase(fetchThunk.fulfilled, (state, action) => {
+          if (action.meta.requestId !== state.latest) return
           state.data = action.payload as Draft<T> | null
           state.loading = false
           state.error = null
           state.needRefresh = false
         })
         .addCase(fetchThunk.rejected, (state, action) => {
+          if (action.meta.requestId !== state.latest) return
           state.data = null
           state.loading = false
           state.error = action.error.message || errorMessage

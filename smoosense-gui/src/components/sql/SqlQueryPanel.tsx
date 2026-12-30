@@ -23,7 +23,7 @@ import {
   type Engine,
   type EngineFunction,
 } from '@/lib/api/engines'
-import { EngineActions, EngineOutput, SHORTCUT, useEngineRun } from './EnginePanel'
+import { EngineActions, EngineOutput, SHORTCUT, useEngineRun, useOpen } from './EnginePanel'
 
 const SELECT = 'h-8 rounded-md border border-input bg-transparent px-2 text-sm'
 const NO_TABLES: Record<string, string[]> = {}
@@ -32,6 +32,8 @@ const NO_TABLES: Record<string, string[]> = {}
 export default function SqlQueryPanel({ tables = NO_TABLES }: { tables?: Record<string, string[]> }) {
   const tablePath = useAppSelector((state) => state.ui.tablePath)
   const namespace = useAppSelector((state) => state.ui.namespace)
+  // DuckDB reads the tables of the open namespace by name, as an engine does.
+  const open = useOpen()
   const queryEngine = useAppSelector((state) => state.ui.queryEngine)
   const { theme, systemTheme } = useTheme()
   const isDark = theme === 'dark' || (theme === 'system' && systemTheme === 'dark')
@@ -88,7 +90,6 @@ export default function SqlQueryPanel({ tables = NO_TABLES }: { tables?: Record<
   const runShortcut = useRef<() => void>(() => {})
   const engineShortcut = useRef<() => void>(() => {})
 
-  // DuckDB reads a catalog table by its path, an engine by its name in the namespace.
   // A column is offered on its own too, beside the tables that have it.
   const named = useMemo(() => {
     const owners: Record<string, string[]> = {}
@@ -106,18 +107,13 @@ export default function SqlQueryPanel({ tables = NO_TABLES }: { tables?: Record<
           name,
           {
             // A table comes before a column that starts the same, as after FROM.
-            self: {
-              label: name,
-              type: 'table',
-              boost: 1,
-              apply: engine || !namespace ? name : `'${namespace}/${name}.lance'`,
-            },
+            self: { label: name, type: 'table', boost: 1 },
             children: columns,
           },
         ]),
       ),
     }
-  }, [tables, engine, namespace])
+  }, [tables])
 
   const extensions = useMemo(
     () => [
@@ -222,7 +218,7 @@ export default function SqlQueryPanel({ tables = NO_TABLES }: { tables?: Record<
 
     try {
       const sqlKey = generateSqlKey('user_query')
-      const result = await executeQuery(sqlQuery, sqlKey, dispatch)
+      const result = await executeQuery(sqlQuery, sqlKey, dispatch, open.namespace)
 
       // Save to Redux store
       dispatch(setSqlResult(result))
