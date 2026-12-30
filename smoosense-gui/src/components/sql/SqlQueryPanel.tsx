@@ -26,10 +26,10 @@ import {
 import { EngineActions, EngineOutput, SHORTCUT, useEngineRun } from './EnginePanel'
 
 const SELECT = 'h-8 rounded-md border border-input bg-transparent px-2 text-sm'
-const NO_TABLES: string[] = []
+const NO_TABLES: Record<string, string[]> = {}
 
-/** The editor and its results. `tables` are the names the statement can read, offered as it is typed. */
-export default function SqlQueryPanel({ tables = NO_TABLES }: { tables?: string[] }) {
+/** The editor and its results. `tables` are the tables the statement can read and their columns, offered as it is typed. */
+export default function SqlQueryPanel({ tables = NO_TABLES }: { tables?: Record<string, string[]> }) {
   const tablePath = useAppSelector((state) => state.ui.tablePath)
   const namespace = useAppSelector((state) => state.ui.namespace)
   const queryEngine = useAppSelector((state) => state.ui.queryEngine)
@@ -89,19 +89,29 @@ export default function SqlQueryPanel({ tables = NO_TABLES }: { tables?: string[
   const engineShortcut = useRef<() => void>(() => {})
 
   // DuckDB reads a catalog table by its path, an engine by its name in the namespace.
-  const named = useMemo(
-    () =>
-      Object.fromEntries(
-        tables.map((name) => [
+  // A column is offered on its own too, beside the tables that have it.
+  const named = useMemo(() => {
+    const owners: Record<string, string[]> = {}
+    for (const [table, columns] of Object.entries(tables))
+      for (const column of columns) (owners[column] ??= []).push(table)
+    return {
+      ...Object.fromEntries(
+        Object.entries(owners).map(([column, of]) => [
+          column,
+          { self: { label: column, type: 'property', detail: of.join(', ') }, children: [] },
+        ]),
+      ),
+      ...Object.fromEntries(
+        Object.entries(tables).map(([name, columns]) => [
           name,
           {
             self: { label: name, type: 'table', apply: engine || !namespace ? name : `'${namespace}/${name}.lance'` },
-            children: [],
+            children: columns,
           },
         ]),
       ),
-    [tables, engine, namespace],
-  )
+    }
+  }, [tables, engine, namespace])
 
   const extensions = useMemo(
     () => [
