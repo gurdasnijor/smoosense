@@ -59,9 +59,10 @@ jobs:
         run: |
           uv venv "$RUNNER_TEMP/venv" --python 3.12
           uv pip install --python "$RUNNER_TEMP/venv" "$(ls dist/*.whl)[catalog]" gunicorn
-          cp smoosense-py/tests/test_catalog.py "$RUNNER_TEMP/"
+          mkdir "$RUNNER_TEMP/installed"
+          cp smoosense-py/tests/test_catalog.py "$RUNNER_TEMP/installed/"
           cd "$RUNNER_TEMP"
-          venv/bin/python -I -m unittest test_catalog.py
+          venv/bin/python -I -m unittest discover -s installed -p 'test_catalog.py'
           uv pip freeze --python venv > "$GITHUB_WORKSPACE/dist/TESTED"
       - uses: actions/upload-artifact@v7
         with:
