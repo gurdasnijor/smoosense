@@ -47,7 +47,7 @@ class Action(BaseModel):
     # nothing.
     sql: Literal["select", "script"] | None = "select"
     fields: list[Field] = []
-    # The viewer asks before a write and rereads the tables after it.
+    # The viewer rereads the tables after a write.
     writes: bool = False
 
 
