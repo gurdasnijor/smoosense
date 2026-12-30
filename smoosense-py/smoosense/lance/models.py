@@ -9,6 +9,9 @@ class TableInfo(BaseModel):
     cnt_columns: int | None = Field(None, description="Number of columns in the table")
     cnt_versions: int | None = Field(None, description="Number of versions of the table")
     cnt_indices: int | None = Field(None, description="Number of indices of the table")
+    version: int | None = Field(default=None, description="Current version of the table")
+    updated: int | None = Field(default=None, description="Unix timestamp of the current version")
+    media: bool | None = Field(default=None, description="Whether the table has blob columns")
 
 
 class VersionInfo(BaseModel):
