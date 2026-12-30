@@ -80,7 +80,12 @@ class EnginesTest(unittest.TestCase):
     def test_runs(self) -> None:
         run = str(uuid.uuid4())
         url = f"/api/engines/toy/runs/{run}"
-        body = {"action": "explain", "sql": "SELECT 1", "table": "demo/images"}
+        body = {
+            "action": "explain",
+            "sql": "SELECT 1",
+            "table": "demo/images",
+            "namespace": "demo",
+        }
         self.assertEqual(self.http.get(url).status_code, 404)
 
         self.release.clear()
@@ -97,7 +102,16 @@ class EnginesTest(unittest.TestCase):
         self.assertGreaterEqual(done["end_ms"], done["start_ms"])
         self.assertEqual(
             self.calls,
-            [Call(action="explain", id=run, table="demo/images", sql="SELECT 1", args={})],
+            [
+                Call(
+                    action="explain",
+                    id=run,
+                    table="demo/images",
+                    namespace="demo",
+                    sql="SELECT 1",
+                    args={},
+                )
+            ],
         )
 
         program = str(uuid.uuid4())

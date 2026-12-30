@@ -69,6 +69,12 @@ def get_tabular_slice_dice() -> Response:
     return serve_static_html("Table")
 
 
+@pages_bp.get("/Query")
+@requires_auth
+def get_query() -> Response:
+    return serve_static_html("Query")
+
+
 @pages_bp.get("/DB")
 @requires_auth
 def get_db() -> Response:

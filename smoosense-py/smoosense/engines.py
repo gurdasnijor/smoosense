@@ -28,9 +28,9 @@ MAX_SQL = 100_000
 class Field(BaseModel):
     """An input of an action besides the SQL.
 
-    A ``table`` is one of the tables beside the one the editor is open on. A ``row`` is one
-    row of ``options``, a DuckDB query in which ``{namespace}`` stands for that table's
-    namespace. The row reaches the engine as an object keyed by column.
+    A ``table`` is one of the tables of the namespace the editor is in. A ``row`` is one
+    row of ``options``, a DuckDB query in which ``{namespace}`` stands for that namespace.
+    The row reaches the engine as an object keyed by column.
     """
 
     name: str
@@ -63,8 +63,10 @@ class Call:
     action: str
     # Stable across resubmissions of the same run.
     id: str
-    # The table the editor is open on, as ``<namespace>/<table>``.
+    # The table the editor is open on, as ``<namespace>/<table>``. None on the Query page.
     table: str | None
+    # The namespace the editor is in: the open table's, or the one chosen on the Query page.
+    namespace: str | None
     sql: str | None
     args: dict[str, Any]
 
@@ -178,9 +180,11 @@ def engines_blueprint(
         if problem := check(action, body):
             return jsonify(error=problem), 400
         table = body.get("table")
+        namespace = body.get("namespace")
         spec = {
             "action": action.name,
             "table": table if isinstance(table, str) else None,
+            "namespace": namespace if isinstance(namespace, str) else None,
             "sql": body.get("sql"),
             "args": body.get("args", {}),
         }

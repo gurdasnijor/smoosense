@@ -29,6 +29,7 @@ const SELECT = 'h-8 rounded-md border border-input bg-transparent px-2 text-sm'
 
 export default function SqlQueryPanel() {
   const tablePath = useAppSelector((state) => state.ui.tablePath)
+  const namespace = useAppSelector((state) => state.ui.namespace)
   const queryEngine = useAppSelector((state) => state.ui.queryEngine)
   const { theme, systemTheme } = useTheme()
   const isDark = theme === 'dark' || (theme === 'system' && systemTheme === 'dark')
@@ -45,7 +46,7 @@ export default function SqlQueryPanel() {
   const [engineName, setEngineName] = useState('')
   const [functions, setFunctions] = useState<EngineFunction[]>([])
   const engine = engines.find((candidate) => candidate.name === engineName) ?? null
-  const engineRun = useEngineRun(engine, tablePath)
+  const engineRun = useEngineRun(engine)
 
   useEffect(() => {
     if (!hasEngines()) return
@@ -152,18 +153,14 @@ export default function SqlQueryPanel() {
   // default above, so the kept statement is the one that stays.
   useEffect(() => {
     if (!engines.length) return
-    const draft = takeDraft(tablePath)
+    const draft = takeDraft(tablePath, namespace)
     if (!draft) return
     dispatch(setSqlQuery(draft.sql))
     setEngineName(draft.engine)
-  }, [engines, tablePath, dispatch])
+  }, [engines, tablePath, namespace, dispatch])
 
   const handleExecuteQuery = async () => {
     if (!sqlQuery.trim()) return
-    if (!queryEngine || !tablePath) {
-      console.error('queryEngine and tablePath are required')
-      return
-    }
 
     const queryStartTime = Date.now()
     setStartTime(queryStartTime)
@@ -246,7 +243,6 @@ export default function SqlQueryPanel() {
           {engine ? (
             <EngineActions
               engine={engine}
-              tablePath={tablePath}
               sql={sqlQuery}
               busy={engineRun.busy}
               onRun={(action, args) => void engineRun.start(action, sqlQuery, args)}
