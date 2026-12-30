@@ -1,0 +1,99 @@
+import { API_PREFIX } from '@/lib/utils/urlUtils'
+
+/** An input of an action besides the SQL. */
+export interface EngineField {
+  name: string
+  label: string
+  type: 'text' | 'number' | 'table' | 'row'
+  /** For a row: a DuckDB query, with {namespace} for the open table's namespace. */
+  options: string | null
+}
+
+export interface EngineAction {
+  name: string
+  label: string
+  description: string
+  /** Whether the action takes the editor's statement. */
+  sql: boolean
+  fields: EngineField[]
+  writes: boolean
+}
+
+/** A SQL engine the server offers besides DuckDB. */
+export interface Engine {
+  name: string
+  label: string
+  docs: string | null
+  /** A first statement, with {table} for the open table's name. */
+  starter: string | null
+  actions: EngineAction[]
+  examples: { label: string; sql: string }[]
+  functions: boolean
+}
+
+export interface EngineFunction {
+  name: string
+  signature?: string
+  description?: string
+}
+
+export type FieldValue = string | number | Record<string, unknown>
+
+export interface EngineRun {
+  status: 'RUNNING' | 'SUCCEEDED' | 'FAILED'
+  action: string
+  start_ms: number
+  end_ms?: number
+  error?: string
+  output?: Record<string, unknown>
+}
+
+export function hasEngines(): boolean {
+  if (typeof window === 'undefined') return false
+  return (window as Window & { ENGINES?: boolean }).ENGINES === true
+}
+
+export async function fetchEngines(): Promise<Engine[]> {
+  const response = await fetch(`${API_PREFIX}/engines`)
+  if (!response.ok) throw new Error('Failed to load the engines')
+  return response.json()
+}
+
+export async function fetchEngineFunctions(engine: string): Promise<EngineFunction[]> {
+  const response = await fetch(`${API_PREFIX}/engines/${encodeURIComponent(engine)}/functions`)
+  if (!response.ok) throw new Error('Failed to load the functions')
+  return response.json()
+}
+
+const runUrl = (engine: string, id: string) =>
+  `${API_PREFIX}/engines/${encodeURIComponent(engine)}/runs/${id}`
+
+/** Thrown when the server wants a signed-in user. */
+export class SignInRequired extends Error {}
+
+async function failure(response: Response): Promise<Error> {
+  if (response.status === 401) return new SignInRequired('Sign in to run this')
+  const body = await response.json().catch(() => null)
+  return new Error(body?.error || `The server answered ${response.status}`)
+}
+
+/** Start a run. Submitting the same run again is safe: only the first starts the work. */
+export async function submitEngineRun(
+  engine: string,
+  id: string,
+  body: { action: string; table: string | null; sql?: string; args: Record<string, FieldValue> },
+): Promise<void> {
+  const response = await fetch(runUrl(engine, id), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) throw await failure(response)
+}
+
+export async function fetchEngineRun(engine: string, id: string): Promise<EngineRun | null> {
+  const response = await fetch(runUrl(engine, id))
+  if (response.status === 404) return null
+  if (!response.ok) throw await failure(response)
+  return response.json()
+}
