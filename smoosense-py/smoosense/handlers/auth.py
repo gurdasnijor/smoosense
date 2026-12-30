@@ -10,6 +10,7 @@ import logging
 import os
 from collections.abc import Callable
 from functools import wraps
+from hmac import compare_digest
 from typing import Any, TypeVar
 from urllib.parse import quote_plus, urlencode
 
@@ -32,13 +33,15 @@ _cached_secret_key: str | None = None
 
 
 def get_auth0_config() -> dict[str, str] | None:
-    """Get Auth0 configuration from environment variables.
+    """Get the sign-in provider from environment variables.
 
-    Returns None if Auth0 is not configured.
+    AUTH0_DOMAIN, AUTH0_CLIENT_ID and AUTH0_CLIENT_SECRET name an Auth0 tenant. OIDC_ISSUER,
+    OIDC_CLIENT_ID and OIDC_CLIENT_SECRET name any other OpenID Connect provider by its host,
+    such as accounts.google.com. Returns None if neither is configured.
     """
-    domain = os.getenv("AUTH0_DOMAIN")
-    client_id = os.getenv("AUTH0_CLIENT_ID")
-    client_secret = os.getenv("AUTH0_CLIENT_SECRET")
+    domain = os.getenv("OIDC_ISSUER") or os.getenv("AUTH0_DOMAIN")
+    client_id = os.getenv("OIDC_CLIENT_ID") or os.getenv("AUTH0_CLIENT_ID")
+    client_secret = os.getenv("OIDC_CLIENT_SECRET") or os.getenv("AUTH0_CLIENT_SECRET")
 
     if not all([domain, client_id, client_secret]):
         return None
@@ -58,6 +61,22 @@ def get_auth0_config() -> dict[str, str] | None:
 def is_auth_enabled() -> bool:
     """Check if authentication is enabled."""
     return get_auth0_config() is not None
+
+
+def allowed_emails() -> set[str] | None:
+    """The accounts AUTH_ALLOWED_EMAILS admits, or None when any account the provider admits may sign in."""
+    listed = os.getenv("AUTH_ALLOWED_EMAILS", "").lower().replace(",", " ").split()
+    return set(listed) or None
+
+
+def provider_logout(return_to: str) -> str:
+    """Where signing out continues. Only Auth0 has a logout page of its own."""
+    config = get_auth0_config()
+    if config is None or os.getenv("OIDC_ISSUER"):
+        return return_to
+    return f"https://{config['domain']}/v2/logout?" + urlencode(
+        {"returnTo": return_to, "client_id": config["client_id"]}, quote_via=quote_plus
+    )
 
 
 def init_oauth(app: Any) -> OAuth | None:
@@ -92,6 +111,7 @@ def init_oauth(app: Any) -> OAuth | None:
         client_secret=config["client_secret"],
         client_kwargs={
             "scope": "openid profile email",
+            "code_challenge_method": "S256",
         },
         server_metadata_url=f"https://{config['domain']}/.well-known/openid-configuration",
     )
@@ -105,13 +125,50 @@ def _check_auth() -> str | None:
     Returns None if authenticated or auth is disabled.
     Returns error message if not authenticated.
     """
-    if not is_auth_enabled():
+    # AUTH_SCOPE=runs leaves reading open and asks for sign-in only to run an engine.
+    if not is_auth_enabled() or os.getenv("AUTH_SCOPE") == "runs":
         return None
 
     if "user" not in session:
         return "Authentication required"
 
     return None
+
+
+def requires_run_auth(f: F) -> F:
+    """Decorator for the routes that run an engine.
+
+    Admits a signed-in user, or a request bearing SMOOSENSE_API_TOKEN. A browser request
+    must be JSON from this origin. Open if no sign-in provider is configured.
+    """
+
+    @wraps(f)
+    def decorated(*args: Any, **kwargs: Any) -> Any:
+        token = os.getenv("SMOOSENSE_API_TOKEN")
+        auth = request.authorization
+        bearer = bool(
+            token
+            and auth
+            and auth.type == "bearer"
+            and auth.token
+            and compare_digest(auth.token.encode(), token.encode())
+        )
+        if request.method == "POST" and not request.is_json:
+            return Response(status=415)
+        if not bearer and is_auth_enabled():
+            if "user" not in session:
+                return Response(
+                    json.dumps({"error": "Unauthorized", "message": "Sign in to run this"}),
+                    status=401,
+                    mimetype="application/json",
+                )
+            if request.method == "POST" and request.headers.get(
+                "Origin"
+            ) != request.host_url.rstrip("/"):
+                return Response(status=403)
+        return f(*args, **kwargs)
+
+    return decorated  # type: ignore[return-value]
 
 
 def requires_auth(f: F) -> F:
@@ -164,6 +221,11 @@ def login() -> AnyResponse:
     oauth = current_app.config.get("OAUTH")
     if oauth is None:
         return redirect("/")
+
+    # A page that offers sign-in names itself, so the visitor returns to it.
+    target = request.args.get("next", "")
+    if target.startswith("/") and not target.startswith("//"):
+        session["next_url"] = target
 
     callback_url = url_for("auth.callback", _external=True)
     logger.info(f"Redirecting to Auth0 with callback URL: {callback_url}")
@@ -249,6 +311,14 @@ def callback() -> AnyResponse:
         # Get the original URL before clearing it from session
         next_url = session.pop("next_url", "/")
 
+        allowed = allowed_emails()
+        if allowed is not None and (
+            userinfo.get("email_verified") is not True
+            or str(userinfo.get("email", "")).lower() not in allowed
+        ):
+            session.clear()
+            return Response("This account is not allowed here.", status=403, mimetype="text/plain")
+
         # Store only essential user info to avoid cookie size limits
         # Full token can be 4KB+ which exceeds browser cookie limits
         session["user"] = {
@@ -275,21 +345,10 @@ def logout() -> AnyResponse:
     """Log out and redirect to home page."""
     session.clear()
 
-    config = get_auth0_config()
-    if config is None:
+    if get_auth0_config() is None:
         return redirect("/")
 
-    # Redirect to Auth0 logout endpoint, then back to home
-    return redirect(
-        f"https://{config['domain']}/v2/logout?"
-        + urlencode(
-            {
-                "returnTo": url_for("pages.home", _external=True),
-                "client_id": config["client_id"],
-            },
-            quote_via=quote_plus,
-        )
-    )
+    return redirect(provider_logout(url_for("pages.home", _external=True)))
 
 
 @auth_bp.route("/retry")
@@ -297,21 +356,10 @@ def retry() -> AnyResponse:
     """Clear session and redirect to login to pick a different account."""
     session.clear()
 
-    config = get_auth0_config()
-    if config is None:
+    if get_auth0_config() is None:
         return redirect("/")
 
-    # Redirect to Auth0 logout endpoint, then back to login
-    return redirect(
-        f"https://{config['domain']}/v2/logout?"
-        + urlencode(
-            {
-                "returnTo": url_for("auth.login", _external=True),
-                "client_id": config["client_id"],
-            },
-            quote_via=quote_plus,
-        )
-    )
+    return redirect(provider_logout(url_for("auth.login", _external=True)))
 
 
 @auth_bp.route("/me")
@@ -319,7 +367,7 @@ def me() -> Response:
     """Return current user info as JSON."""
     if "user" not in session:
         return Response(
-            json.dumps({"authenticated": False}),
+            json.dumps({"authenticated": False, "enabled": is_auth_enabled()}),
             status=200,
             mimetype="application/json",
         )

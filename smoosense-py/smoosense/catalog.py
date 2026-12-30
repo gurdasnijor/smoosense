@@ -158,6 +158,10 @@ class Catalog:
             cursor.unregister("_incoming")
             self._loaded[table] = ds.version
 
+    def forget(self) -> None:
+        """Reread each table the next time a query names it."""
+        self._loaded.clear()
+
     def cursor(self, query: str) -> duckdb.DuckDBPyConnection:
         """A cursor with every catalog table the query names loaded."""
         cursor = self.db.cursor()
