@@ -13,8 +13,8 @@ export interface EngineAction {
   name: string
   label: string
   description: string
-  /** Whether the action takes the editor's statement. */
-  sql: boolean
+  /** What the action takes from the editor: one SELECT, any statements, or nothing. */
+  sql: 'select' | 'script' | null
   fields: EngineField[]
   writes: boolean
 }

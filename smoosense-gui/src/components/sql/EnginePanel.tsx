@@ -222,7 +222,7 @@ export function EngineActions({
         <Button
           key={action.name}
           onClick={() => choose(action)}
-          disabled={busy || (action.sql && !sql.trim())}
+          disabled={busy || (action.sql !== null && !sql.trim())}
           title={action.description || undefined}
           className={`${action.sql ? CLS.BUTTON_PRIMARY : CLS.BUTTON_SECONDARY} flex items-center gap-2`}
         >
@@ -265,7 +265,7 @@ export function EngineActions({
                   setAsking(null)
                 }}
               >
-                Run {asking.label}
+                {asking.label}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -356,6 +356,9 @@ export function EngineOutput({
           <a className={CLS.HYPERLINK} href={`./Table?tablePath=${encodeURIComponent(written)}`}>
             Open {written}
           </a>
+        )}
+        {run?.status === 'SUCCEEDED' && (rows ? rows.length === 0 : _.isEmpty(output)) && (
+          <p className="text-sm text-muted-foreground">No rows.</p>
         )}
         {rows && rows.length > 0 && (
           <div className="h-96">

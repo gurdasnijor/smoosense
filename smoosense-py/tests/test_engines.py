@@ -38,13 +38,14 @@ class EnginesTest(unittest.TestCase):
                 Action(
                     name="render",
                     label="Render",
-                    sql=False,
+                    sql=None,
                     fields=[
                         Field(name="scene", label="Scene", type="row", options="SELECT 1 AS id"),
                         Field(name="seconds", label="Seconds", type="number"),
                     ],
                 ),
                 Action(name="fail", label="Fail"),
+                Action(name="run", label="Run", sql="script", writes=True),
             ],
             run=run,
             functions=lambda: [{"name": "upper", "signature": "upper(text)", "description": ""}],
@@ -65,7 +66,11 @@ class EnginesTest(unittest.TestCase):
             ("toy", "Toy", "https://example.test/sql", True),
         )
         self.assertEqual(
-            [a["name"] for a in engine["actions"]], ["explain", "append", "render", "fail"]
+            [a["name"] for a in engine["actions"]],
+            ["explain", "append", "render", "fail", "run"],
+        )
+        self.assertEqual(
+            [a["sql"] for a in engine["actions"]], ["select", "select", None, "select", "script"]
         )
         self.assertEqual(engine["actions"][2]["fields"][0]["options"], "SELECT 1 AS id")
         self.assertEqual(engine["examples"], [{"label": "All rows", "sql": "SELECT 1"}])
@@ -109,6 +114,17 @@ class EnginesTest(unittest.TestCase):
             {"status": "FAILED", "error": "ValueError: no such table"},
         )
 
+    def test_a_script_action_takes_any_statements(self) -> None:
+        # A script is in the engine's dialect, so only the engine parses it.
+        script = "CREATE TEMP TABLE t AS SELECT 1;\nREFRESH MATERIALIZED VIEW v;\nSELECT * FROM t"
+        run = str(uuid.uuid4())
+        submitted = self.http.post(
+            f"/api/engines/toy/runs/{run}", json={"action": "run", "sql": script}
+        )
+        self.assertEqual(submitted.status_code, 202, submitted.json)
+        self.assertEqual(self.wait(run)["status"], "SUCCEEDED")
+        self.assertEqual(self.calls[-1].sql, script)
+
     def test_rejects_invalid_submissions(self) -> None:
         url = f"/api/engines/toy/runs/{uuid.uuid4()}"
         for body in (
@@ -117,6 +133,8 @@ class EnginesTest(unittest.TestCase):
             {"action": "explain", "sql": "SELECT 1; SELECT 2"},
             {"action": "explain", "sql": "DROP TABLE x"},
             {"action": "explain", "sql": "SELEC"},
+            {"action": "run"},
+            {"action": "run", "sql": ""},
             {"action": "explain", "sql": "SELECT 1", "args": {"extra": 1}},
             {"action": "append", "sql": "SELECT 1"},
             {"action": "append", "sql": "SELECT 1", "args": {"destination": ""}},

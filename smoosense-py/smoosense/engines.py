@@ -1,9 +1,9 @@
 """Engines for the Query tab besides DuckDB, supplied by the host application.
 
 An engine offers actions. An action takes the editor's SELECT, as planning or appending
-it would, or is a program with inputs of its own. Each call is a run: it continues on a
-worker thread after its request returns, and its Future is the run's state, so a restart
-forgets runs in flight.
+it would, takes whatever statements the editor holds, as running a script would, or is a
+program with inputs of its own. Each call is a run: it continues on a worker thread after
+its request returns, and its Future is the run's state, so a restart forgets runs in flight.
 """
 
 import logging
@@ -22,7 +22,7 @@ from smoosense.handlers.auth import requires_run_auth
 
 logger = logging.getLogger(__name__)
 
-MAX_SQL = 16_000
+MAX_SQL = 100_000
 
 
 class Field(BaseModel):
@@ -43,8 +43,9 @@ class Action(BaseModel):
     name: str
     label: str
     description: str = ""
-    # Whether the action takes the editor's statement.
-    sql: bool = True
+    # What the action takes from the editor: one SELECT, any statements the engine runs, or
+    # nothing.
+    sql: Literal["select", "script"] | None = "select"
     fields: list[Field] = []
     # The viewer asks before a write and rereads the tables after it.
     writes: bool = False
@@ -114,14 +115,16 @@ def check(action: Action, body: dict[str, Any]) -> str | None:
     sql = body.get("sql")
     if action.sql:
         if not isinstance(sql, str) or not 0 < len(sql) <= MAX_SQL:
-            return f"Enter a SELECT of up to {MAX_SQL:,} characters."
-        # Syntax only. The engine plans and runs the statement.
-        try:
-            statements = duckdb.extract_statements(sql)
-        except duckdb.Error as exc:
-            return str(exc)
-        if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
-            return "Enter a single SELECT query."
+            return f"Enter SQL of up to {MAX_SQL:,} characters."
+        # A script is in the engine's dialect, which only the engine parses.
+        if action.sql == "select":
+            # Syntax only. The engine plans and runs the statement.
+            try:
+                statements = duckdb.extract_statements(sql)
+            except duckdb.Error as exc:
+                return str(exc)
+            if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
+                return "Enter a single SELECT query."
     elif sql is not None:
         return f"{action.label} takes no SQL."
     args = body.get("args", {})
