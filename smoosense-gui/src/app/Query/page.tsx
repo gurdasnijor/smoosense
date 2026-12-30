@@ -1,14 +1,13 @@
 'use client'
 
 import { Suspense, useEffect, useMemo, useState } from 'react'
-import { Database } from 'lucide-react'
 import { useAppDispatch, useAppSelector } from '@/lib/hooks'
 import { setBatchUISettings } from '@/lib/features/ui/uiSlice'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import NavbarSkeleton from '@/components/layout/NavbarSkeleton'
 import SqlQueryPanel from '@/components/sql/SqlQueryPanel'
 import TableUrlParamsProvider from '@/components/providers/TableUrlParamsProvider'
-import CatalogBrowser, { catalogTableUrl } from '@/components/catalog/CatalogBrowser'
+import { catalogTableUrl } from '@/components/catalog/CatalogBrowser'
+import CatalogButton from '@/components/catalog/CatalogButton'
 import { API_PREFIX } from '@/lib/utils/urlUtils'
 
 /** The SQL editor over a whole catalog: no table is open, and a namespace is chosen for engines that need one. */
@@ -16,7 +15,6 @@ function QueryPageInner() {
   const namespace = useAppSelector((state) => state.ui.namespace)
   const dispatch = useAppDispatch()
   const [tables, setTables] = useState<Record<string, string[]>>({})
-  const [picking, setPicking] = useState(false)
 
   useEffect(() => {
     document.title = namespace ? `Query ${namespace} - SmooSense` : 'Query - SmooSense'
@@ -54,38 +52,21 @@ function QueryPageInner() {
   const choose = (next: string) => {
     window.history.replaceState(null, '', `?namespace=${encodeURIComponent(next)}`)
     dispatch(setBatchUISettings({ namespace: next }))
-    setPicking(false)
   }
 
   const picker = (
-    <>
-      <button
-        type="button"
-        className="flex h-8 items-center gap-2 rounded-md border border-input px-3 text-sm hover:bg-accent"
-        onClick={() => setPicking(true)}
-      >
-        <Database className="h-4 w-4 text-muted-foreground" />
-        <span className="text-muted-foreground">Namespace</span>
-        <strong className="font-medium">{namespace ?? 'Choose...'}</strong>
-      </button>
-      <Dialog open={picking} onOpenChange={setPicking}>
-        <DialogContent
-          className="flex max-w-none flex-col gap-3 p-4"
-          style={{ width: '90vw', height: '85vh' }}
-          aria-describedby={undefined}
-        >
-          <DialogTitle className="text-base">Choose a namespace</DialogTitle>
-          <div className="min-h-0 flex-1">
-            <CatalogBrowser onUse={choose} />
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
+    <CatalogButton title="Choose a namespace" onUse={choose}>
+      {namespace ? (
+        <strong className="truncate font-medium">{namespace}</strong>
+      ) : (
+        <span className="text-muted-foreground">Choose a namespace</span>
+      )}
+    </CatalogButton>
   )
 
   return (
     <div className="h-screen flex flex-col bg-background">
-      <NavbarSkeleton tabList={picker} />
+      <NavbarSkeleton lead={picker} />
       {namespace && tables[namespace] && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-1 text-xs">
           <span className="text-muted-foreground">Tables</span>

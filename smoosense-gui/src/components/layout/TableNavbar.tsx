@@ -7,8 +7,9 @@ import IconDialog from '@/components/common/IconDialog'
 import AssistantPopover from '@/lib/features/assistant/AssistantPopover'
 import TableSharePopover from './TableSharePopover'
 import { useAIQuickActions } from '@/lib/hooks/useAIQuickActions'
-import { Database, Folder } from 'lucide-react'
-import CatalogBrowser, { useCatalogMode } from '@/components/catalog/CatalogBrowser'
+import { Folder } from 'lucide-react'
+import { useCatalogMode } from '@/components/catalog/CatalogBrowser'
+import CatalogButton from '@/components/catalog/CatalogButton'
 import DebugStateViewer from '@/components/debug/DebugStateViewer'
 import SqlHistoryViewer from '@/components/debug/SqlHistoryViewer'
 import NavbarSkeleton from './NavbarSkeleton'
@@ -67,19 +68,7 @@ export default function TableNavbar() {
     <FileInfoDialog key="fileinfo" />,
     ...(hasQuickActions ? [<AssistantPopover key="assistant" />] : []),
 
-    catalog ? (
-      <IconDialog
-        key="catalog"
-        icon={<Database />}
-        tooltip="Open another table"
-        title="Open another table"
-        width="90vw"
-        height="85vh"
-        buttonClassName="h-8 px-2"
-      >
-        <CatalogBrowser current={tablePath ?? undefined} />
-      </IconDialog>
-    ) : <IconDialog
+    ...(catalog ? [] : [<IconDialog
       key="folder"
       icon={<Folder />}
       tooltip="Browse files in the same folder"
@@ -90,10 +79,20 @@ export default function TableNavbar() {
       onOpen={handleOpenFolderBrowser}
     >
       <FolderBrowserTabContent />
-    </IconDialog>,
+    </IconDialog>]),
     <TableSharePopover key="share" />,
     ...(debugMode ? [<DebugStateViewer key="debug" />, <SqlHistoryViewer key="sql" />] : [])
   ]
+
+  // In a catalog the open table is named beside the logo, and the name opens the catalog to go to another.
+  const slash = tablePath?.lastIndexOf('/') ?? -1
+  const lead = catalog && tablePath && slash > 0 && (
+    <CatalogButton title="Open another table" current={tablePath}>
+      <span className="truncate text-muted-foreground">{tablePath.slice(0, slash)}</span>
+      <span className="text-muted-foreground">/</span>
+      <strong className="truncate font-medium">{tablePath.slice(slash + 1).replace(/\.lance$/, '')}</strong>
+    </CatalogButton>
+  )
 
   // Second level content
   const secondLevel = (
@@ -107,6 +106,7 @@ export default function TableNavbar() {
 
   return (
     <NavbarSkeleton
+      lead={lead}
       tabList={tabList}
       iconButtons={iconButtons}
       globalSettingsContext='Table'
