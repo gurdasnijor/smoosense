@@ -62,4 +62,18 @@ describe('CatalogBrowser', () => {
     expect(clips.closest('a')?.getAttribute('aria-current')).toBe('page')
     expect(window.location.search).toBe('')
   })
+
+  it('hands over the chosen namespace when a page picks one, and leaves the address alone', async () => {
+    const use = jest.fn()
+    render(<CatalogBrowser onUse={use} />)
+    await screen.findByText('images')
+
+    fireEvent.click(namespaces()[1])
+    expect(tables().map((found) => found.getAttribute('data-table'))).toEqual(['clips'])
+    expect(screen.queryByText('Write SQL')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Use this namespace' }))
+
+    expect(use).toHaveBeenCalledWith('archive')
+    expect(window.location.search).toBe('')
+  })
 })

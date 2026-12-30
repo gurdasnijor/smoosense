@@ -1,19 +1,22 @@
 'use client'
 
 import { Suspense, useEffect, useMemo, useState } from 'react'
-import { useAppSelector } from '@/lib/hooks'
+import { Database } from 'lucide-react'
+import { useAppDispatch, useAppSelector } from '@/lib/hooks'
+import { setBatchUISettings } from '@/lib/features/ui/uiSlice'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import NavbarSkeleton from '@/components/layout/NavbarSkeleton'
 import SqlQueryPanel from '@/components/sql/SqlQueryPanel'
 import TableUrlParamsProvider from '@/components/providers/TableUrlParamsProvider'
-import { catalogQueryUrl, catalogTableUrl } from '@/components/catalog/CatalogBrowser'
+import CatalogBrowser, { catalogTableUrl } from '@/components/catalog/CatalogBrowser'
 import { API_PREFIX } from '@/lib/utils/urlUtils'
-
-const SELECT = 'h-8 rounded-md border border-input bg-transparent px-2 text-sm'
 
 /** The SQL editor over a whole catalog: no table is open, and a namespace is chosen for engines that need one. */
 function QueryPageInner() {
   const namespace = useAppSelector((state) => state.ui.namespace)
+  const dispatch = useAppDispatch()
   const [tables, setTables] = useState<Record<string, string[]>>({})
+  const [picking, setPicking] = useState(false)
 
   useEffect(() => {
     document.title = namespace ? `Query ${namespace} - SmooSense` : 'Query - SmooSense'
@@ -47,26 +50,37 @@ function QueryPageInner() {
     [namespace, tables, columns],
   )
 
-  // The address holds the namespace, so a reload and the return from signing in keep it.
-  const choose = (next: string) => window.location.assign(catalogQueryUrl(next))
+  // The address holds the namespace, so a reload and the return from signing in keep it. The statement stays.
+  const choose = (next: string) => {
+    window.history.replaceState(null, '', `?namespace=${encodeURIComponent(next)}`)
+    dispatch(setBatchUISettings({ namespace: next }))
+    setPicking(false)
+  }
 
   const picker = (
-    <label className="flex items-center gap-2 text-sm">
-      <span className="text-muted-foreground">Namespace</span>
-      <select
-        className={SELECT}
-        aria-label="Namespace"
-        value={namespace ?? ''}
-        onChange={(event) => choose(event.target.value)}
+    <>
+      <button
+        type="button"
+        className="flex h-8 items-center gap-2 rounded-md border border-input px-3 text-sm hover:bg-accent"
+        onClick={() => setPicking(true)}
       >
-        <option value="">Choose...</option>
-        {Object.keys(tables).map((name) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
+        <Database className="h-4 w-4 text-muted-foreground" />
+        <span className="text-muted-foreground">Namespace</span>
+        <strong className="font-medium">{namespace ?? 'Choose...'}</strong>
+      </button>
+      <Dialog open={picking} onOpenChange={setPicking}>
+        <DialogContent
+          className="flex max-w-none flex-col gap-3 p-4"
+          style={{ width: '90vw', height: '85vh' }}
+          aria-describedby={undefined}
+        >
+          <DialogTitle className="text-base">Choose a namespace</DialogTitle>
+          <div className="min-h-0 flex-1">
+            <CatalogBrowser onUse={choose} />
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 
   return (

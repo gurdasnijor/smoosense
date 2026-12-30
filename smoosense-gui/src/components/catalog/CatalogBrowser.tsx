@@ -100,8 +100,10 @@ const TABLE_ROW = 'grid grid-cols-[minmax(0,1fr)_6rem_5rem_5rem_11rem_5rem] item
 /**
  * The catalog: its namespaces on the left, the chosen one's tables on the right with their rows, columns,
  * version and last commit. Both lists sort, and one filter narrows both by name. `current` marks the open table.
+ * With `onUse` it picks a namespace for a page that stays open: a button hands the chosen one over, and its
+ * links open in a new tab.
  */
-export default function CatalogBrowser({ current }: { current?: string }) {
+export default function CatalogBrowser({ current, onUse }: { current?: string; onUse?: (namespace: string) => void }) {
   const [tables, setTables] = useState<Record<string, string[]> | null>(null)
   const [details, setDetails] = useState<Record<string, Record<string, Details> | null>>({})
   const [error, setError] = useState<string | null>(null)
@@ -201,10 +203,11 @@ export default function CatalogBrowser({ current }: { current?: string }) {
         return value ?? undefined
       })
     : []
+  const target = onUse ? '_blank' : undefined
   const choose = (namespace: string) => {
     setChosen(namespace)
-    // The home page keeps the choice in its address. A dialog over a table leaves the address alone.
-    if (!current) window.history.replaceState(null, '', `?namespace=${encodeURIComponent(namespace)}`)
+    // The home page keeps the choice in its address. A dialog over another page leaves the address alone.
+    if (!current && !onUse) window.history.replaceState(null, '', `?namespace=${encodeURIComponent(namespace)}`)
   }
 
   return (
@@ -236,8 +239,9 @@ export default function CatalogBrowser({ current }: { current?: string }) {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && search.trim() && selected && rows[0])
-              window.location.assign(catalogTableUrl(selected, rows[0]))
+            if (event.key !== 'Enter' || !search.trim() || !selected) return
+            if (onUse) onUse(selected)
+            else if (rows[0]) window.location.assign(catalogTableUrl(selected, rows[0]))
           }}
         />
         <kbd className="rounded border px-1 text-xs text-muted-foreground">/</kbd>
@@ -261,6 +265,7 @@ export default function CatalogBrowser({ current }: { current?: string }) {
                 type="button"
                 aria-current={namespace === selected}
                 onClick={() => choose(namespace)}
+                onDoubleClick={() => onUse?.(namespace)}
                 className={`flex items-center gap-3 px-4 py-2 text-left hover:bg-accent ${
                   namespace === selected ? 'bg-accent' : ''
                 }`}
@@ -293,10 +298,24 @@ export default function CatalogBrowser({ current }: { current?: string }) {
             <>
               <h2 className="flex items-baseline gap-4 px-4 pt-3 pb-1 text-base font-semibold">
                 {selected}
-                <a className="text-xs font-normal text-primary hover:underline" href={catalogQueryUrl(selected)}>
-                  Write SQL
-                </a>
-                <a className="text-xs font-normal text-primary hover:underline" href={catalogNamespaceUrl(selected)}>
+                {onUse ? (
+                  <button
+                    type="button"
+                    className="rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                    onClick={() => onUse(selected)}
+                  >
+                    Use this namespace
+                  </button>
+                ) : (
+                  <a className="text-xs font-normal text-primary hover:underline" href={catalogQueryUrl(selected)}>
+                    Write SQL
+                  </a>
+                )}
+                <a
+                  className="text-xs font-normal text-primary hover:underline"
+                  href={catalogNamespaceUrl(selected)}
+                  target={target}
+                >
                   Versions, indices and previews
                 </a>
               </h2>
@@ -320,6 +339,7 @@ export default function CatalogBrowser({ current }: { current?: string }) {
                     <a
                       className="flex min-w-0 items-center gap-2 hover:underline"
                       href={catalogTableUrl(selected, name)}
+                      target={target}
                       aria-current={open ? 'page' : undefined}
                     >
                       <Table className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -335,6 +355,7 @@ export default function CatalogBrowser({ current }: { current?: string }) {
                       <a
                         className="text-right text-xs text-primary hover:underline"
                         href={`${catalogTableUrl(selected, name)}&activeTab=Gallery`}
+                        target={target}
                         aria-label={`Open ${name} gallery`}
                       >
                         Gallery
