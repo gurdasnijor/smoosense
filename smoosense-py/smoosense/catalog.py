@@ -282,7 +282,8 @@ def catalog_blueprint(catalog: Catalog) -> Blueprint:
     @handle_api_errors
     def overview() -> Response:
         names = catalog.namespaces()
-        with ThreadPoolExecutor(6) as pool:
+        # One listing per namespace, all at once: the wait is the store's, not this process's.
+        with ThreadPoolExecutor(min(32, len(names)) or 1) as pool:
             return jsonify(dict(zip(names, pool.map(catalog.tables, names), strict=True)))
 
     @bp.post("/api/query")
