@@ -18,8 +18,10 @@ import BasicAGTable from '@/components/common/BasicAGTable'
 import JsonBox from '@/components/ui/JsonBox'
 import { CLS } from '@/lib/utils/styles'
 import { API_PREFIX } from '@/lib/utils/urlUtils'
+import { useAppSelector } from '@/lib/hooks'
 import {
   fetchEngineRun,
+  keepDraft,
   SignInRequired,
   submitEngineRun,
   type Engine,
@@ -299,6 +301,8 @@ export function EngineOutput({
   busy: boolean
 }) {
   const elapsed = useElapsed(run)
+  const tablePath = useAppSelector((state) => state.ui.tablePath)
+  const sql = useAppSelector((state) => state.ui.sqlQuery)
   const label = engine.actions.find((action) => action.name === run?.action)?.label ?? run?.action
   const output = run?.output
   const rows = useMemo(() => {
@@ -311,7 +315,7 @@ export function EngineOutput({
     (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].includes('\n'),
   )
   const rest = _.omit(output ?? {}, ['column_names', 'rows', 'tablePath', ...texts.map(([key]) => key)])
-  const tablePath = typeof output?.tablePath === 'string' ? output.tablePath : null
+  const written = typeof output?.tablePath === 'string' ? output.tablePath : null
 
   return (
     <div className="flex flex-col h-full">
@@ -328,6 +332,7 @@ export function EngineOutput({
             <a
               className={CLS.HYPERLINK}
               href={`/auth/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}
+              onClick={() => keepDraft({ tablePath, engine: engine.name, sql })}
             >
               Sign in
             </a>{' '}
@@ -347,9 +352,9 @@ export function EngineOutput({
             A run keeps going on the server if this page closes. Wait for one to finish before starting another.
           </p>
         )}
-        {tablePath && (
-          <a className={CLS.HYPERLINK} href={`./Table?tablePath=${encodeURIComponent(tablePath)}`}>
-            Open {tablePath}
+        {written && (
+          <a className={CLS.HYPERLINK} href={`./Table?tablePath=${encodeURIComponent(written)}`}>
+            Open {written}
           </a>
         )}
         {rows && rows.length > 0 && (

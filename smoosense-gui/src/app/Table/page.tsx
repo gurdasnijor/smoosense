@@ -2,7 +2,9 @@
 
 import { useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { useAppSelector } from '@/lib/hooks'
+import { useAppDispatch, useAppSelector } from '@/lib/hooks'
+import { setActiveTab } from '@/lib/features/ui/uiSlice'
+import { hasDraft } from '@/lib/api/engines'
 import { pathBasename } from '@/lib/utils/pathUtils'
 import { useRef, useCallback } from 'react'
 import TableNavbar from '@/components/layout/TableNavbar'
@@ -28,6 +30,12 @@ function TablePageInner() {
   const tablePath = useAppSelector((state) => state.ui.tablePath)
   const showRowDetailsPanel = useAppSelector((state) => state.ui.showRowDetailsPanel)
   const urlTablePath = searchParams.get('tablePath')
+  const dispatch = useAppDispatch()
+
+  // Back from signing in: reopen the Query tab, which restores what the visitor left there.
+  useEffect(() => {
+    if (hasDraft(tablePath)) dispatch(setActiveTab('Query'))
+  }, [tablePath, dispatch])
 
   // Show row details panel only if both conditions are met
   const shouldShowRowDetailsPanel = showRowDetailsPanel

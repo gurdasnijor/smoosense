@@ -71,6 +71,33 @@ const runUrl = (engine: string, id: string) =>
 /** Thrown when the server wants a signed-in user. */
 export class SignInRequired extends Error {}
 
+const DRAFT = 'smoosense.queryDraft'
+
+/** What the Query tab held when its visitor left to sign in. */
+export interface QueryDraft {
+  tablePath: string | null
+  engine: string
+  sql: string
+}
+
+/** Signing in leaves the page. Keep the Query tab's work for the return to this browser tab. */
+export function keepDraft(draft: QueryDraft): void {
+  sessionStorage.setItem(DRAFT, JSON.stringify(draft))
+}
+
+export function hasDraft(tablePath: string | null): boolean {
+  const draft: QueryDraft | null = JSON.parse(sessionStorage.getItem(DRAFT) || 'null')
+  return draft !== null && draft.tablePath === tablePath
+}
+
+/** The kept work for this table, once. */
+export function takeDraft(tablePath: string | null): QueryDraft | null {
+  if (!hasDraft(tablePath)) return null
+  const draft: QueryDraft = JSON.parse(sessionStorage.getItem(DRAFT) as string)
+  sessionStorage.removeItem(DRAFT)
+  return draft
+}
+
 async function failure(response: Response): Promise<Error> {
   if (response.status === 401) return new SignInRequired('Sign in to run this')
   const body = await response.json().catch(() => null)

@@ -15,7 +15,14 @@ import { ResizablePanels } from '@/components/ui/resizable-panels'
 import { Play, Loader2 } from 'lucide-react'
 import { CLS } from '@/lib/utils/styles'
 import { useTheme } from 'next-themes'
-import { fetchEngineFunctions, fetchEngines, hasEngines, type Engine, type EngineFunction } from '@/lib/api/engines'
+import {
+  fetchEngineFunctions,
+  fetchEngines,
+  hasEngines,
+  takeDraft,
+  type Engine,
+  type EngineFunction,
+} from '@/lib/api/engines'
 import { EngineActions, EngineOutput, useEngineRun } from './EnginePanel'
 
 const SELECT = 'h-8 rounded-md border border-input bg-transparent px-2 text-sm'
@@ -140,6 +147,16 @@ export default function SqlQueryPanel() {
       dispatch(setSqlQuery(`SELECT * FROM '${tablePath}' LIMIT 10`))
     }
   }, [tablePath, queryEngine, sqlQuery, dispatch])
+
+  // Back from signing in: the engine and statement the visitor left. This runs after the
+  // default above, so the kept statement is the one that stays.
+  useEffect(() => {
+    if (!engines.length) return
+    const draft = takeDraft(tablePath)
+    if (!draft) return
+    dispatch(setSqlQuery(draft.sql))
+    setEngineName(draft.engine)
+  }, [engines, tablePath, dispatch])
 
   const handleExecuteQuery = async () => {
     if (!sqlQuery.trim()) return
