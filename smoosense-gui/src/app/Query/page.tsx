@@ -62,7 +62,7 @@ function QueryPageInner() {
         </div>
       )}
       <main className="flex-1 min-h-0">
-        <SqlQueryPanel />
+        <SqlQueryPanel tables={(namespace && tables[namespace]) || undefined} />
       </main>
     </div>
   )

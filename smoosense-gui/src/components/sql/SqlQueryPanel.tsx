@@ -1,12 +1,12 @@
 'use client'
 
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import _ from 'lodash'
 import { useAppSelector, useAppDispatch } from '@/lib/hooks'
 import { setSqlQuery, setSqlResult } from '@/lib/features/ui/uiSlice'
 import { executeQuery, generateSqlKey, type RowObject, type QueryResult } from '@/lib/api/queries'
 import BasicAGTable from '@/components/common/BasicAGTable'
-import CodeMirror from '@uiw/react-codemirror'
+import CodeMirror, { keymap, Prec } from '@uiw/react-codemirror'
 import { sql, StandardSQL } from '@codemirror/lang-sql'
 import { completeFromList } from '@codemirror/autocomplete'
 import { oneDark } from '@codemirror/theme-one-dark'
@@ -23,11 +23,13 @@ import {
   type Engine,
   type EngineFunction,
 } from '@/lib/api/engines'
-import { EngineActions, EngineOutput, useEngineRun } from './EnginePanel'
+import { EngineActions, EngineOutput, SHORTCUT, useEngineRun } from './EnginePanel'
 
 const SELECT = 'h-8 rounded-md border border-input bg-transparent px-2 text-sm'
+const NO_TABLES: string[] = []
 
-export default function SqlQueryPanel() {
+/** The editor and its results. `tables` are the names the statement can read, offered as it is typed. */
+export default function SqlQueryPanel({ tables = NO_TABLES }: { tables?: string[] }) {
   const tablePath = useAppSelector((state) => state.ui.tablePath)
   const namespace = useAppSelector((state) => state.ui.namespace)
   const queryEngine = useAppSelector((state) => state.ui.queryEngine)
@@ -46,6 +48,8 @@ export default function SqlQueryPanel() {
   const [engineName, setEngineName] = useState('')
   const [functions, setFunctions] = useState<EngineFunction[]>([])
   const engine = engines.find((candidate) => candidate.name === engineName) ?? null
+  // Examples show whichever engine is chosen: loading one switches to the engine it is written for.
+  const offered = engines.filter((candidate) => candidate.examples.length > 0)
   const engineRun = useEngineRun(engine)
 
   useEffect(() => {
@@ -79,9 +83,40 @@ export default function SqlQueryPanel() {
     setEngineName(name)
   }
 
+  // Cmd+Enter or Ctrl+Enter runs the statement. The ref holds the current way to run it,
+  // so the editor is not rebuilt on every keystroke.
+  const runShortcut = useRef<() => void>(() => {})
+  const engineShortcut = useRef<() => void>(() => {})
+
+  // DuckDB reads a catalog table by its path, an engine by its name in the namespace.
+  const named = useMemo(
+    () =>
+      Object.fromEntries(
+        tables.map((name) => [
+          name,
+          {
+            self: { label: name, type: 'table', apply: engine || !namespace ? name : `'${namespace}/${name}.lance'` },
+            children: [],
+          },
+        ]),
+      ),
+    [tables, engine, namespace],
+  )
+
   const extensions = useMemo(
     () => [
-      sql(),
+      Prec.highest(
+        keymap.of([
+          {
+            key: 'Mod-Enter',
+            run: () => {
+              runShortcut.current()
+              return true
+            },
+          },
+        ]),
+      ),
+      sql({ schema: named }),
       ...(functions.length
         ? [
             StandardSQL.language.data.of({
@@ -97,7 +132,7 @@ export default function SqlQueryPanel() {
           ]
         : []),
     ],
-    [functions],
+    [functions, named],
   )
 
   // Load initial results from Redux store
@@ -160,7 +195,7 @@ export default function SqlQueryPanel() {
   }, [engines, tablePath, namespace, dispatch])
 
   const handleExecuteQuery = async () => {
-    if (!sqlQuery.trim()) return
+    if (!sqlQuery.trim() || isLoading) return
 
     const queryStartTime = Date.now()
     setStartTime(queryStartTime)
@@ -195,9 +230,11 @@ export default function SqlQueryPanel() {
     }
   }
 
+  runShortcut.current = engine ? () => engineShortcut.current() : () => void handleExecuteQuery()
+
   const sqlEditorPanel = (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between px-3 py-1 border-b border-border bg-muted/30">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-1 border-b border-border bg-muted/30">
         <h3 className="text-sm font-semibold flex items-center gap-2">
           Query with{' '}
           {engines.length > 0 && (
@@ -220,21 +257,28 @@ export default function SqlQueryPanel() {
           ) : (
             <a href="https://duckdb.org/docs/stable/sql/introduction" target="_blank" className={CLS.HYPERLINK}>duckdb SQL</a>
           )}
-          {engine && engine.examples.length > 0 && (
+          {offered.length > 0 && (
             <select
               className={SELECT}
               aria-label="Load an example"
               value=""
               onChange={(event) => {
-                const example = engine.examples[Number(event.target.value)]
-                if (example) dispatch(setSqlQuery(example.sql))
+                const [owner, index] = event.target.value.split(':').map(Number)
+                const example = offered[owner]?.examples[index]
+                if (!example) return
+                dispatch(setSqlQuery(example.sql))
+                setEngineName(offered[owner].name)
               }}
             >
               <option value="">Examples</option>
-              {engine.examples.map((example, index) => (
-                <option key={example.label} value={index}>
-                  {example.label}
-                </option>
+              {offered.map((owner, ownerIndex) => (
+                <optgroup key={owner.name} label={owner.label}>
+                  {owner.examples.map((example, index) => (
+                    <option key={example.label} value={`${ownerIndex}:${index}`}>
+                      {example.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           )}
@@ -245,12 +289,14 @@ export default function SqlQueryPanel() {
               engine={engine}
               sql={sqlQuery}
               busy={engineRun.busy}
+              shortcut={engineShortcut}
               onRun={(action, args) => void engineRun.start(action, sqlQuery, args)}
             />
           ) : (
             <Button
               onClick={handleExecuteQuery}
               disabled={isLoading || !sqlQuery.trim()}
+              title={`Run the statement (${SHORTCUT})`}
               className={`${CLS.BUTTON_PRIMARY} flex items-center gap-2`}
             >
               {isLoading ? (
@@ -270,7 +316,7 @@ export default function SqlQueryPanel() {
           extensions={extensions}
           theme={isDark ? oneDark : undefined}
           height="100%"
-          placeholder="Enter your SQL query here..."
+          placeholder={`Write SQL here. ${SHORTCUT} runs it.`}
           style={{
             height: '100%',
             overflow: 'auto'
