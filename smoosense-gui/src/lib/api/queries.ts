@@ -41,6 +41,8 @@ export async function executeQuery(
   sqlQuery: string,
   sqlKey: string,
   dispatch: AppDispatch,
+  // In a catalog, the namespace whose tables the query may name bare.
+  namespace?: string | null,
 ): Promise<QueryResult> {
   if (!sqlQuery.trim()) {
     throw new Error('Query cannot be empty')
@@ -57,6 +59,7 @@ export async function executeQuery(
 
   const requestData = {
     query: sqlQuery.trim(),
+    ...(namespace ? { namespace } : {}),
   }
 
   // Executing SQL query

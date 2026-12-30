@@ -142,6 +142,24 @@ class CatalogTest(unittest.TestCase):
         )
         self.assertEqual(self.http.get(path).data, image)
 
+    def test_bare_names_in_a_namespace(self) -> None:
+        self.write("notes", {"id": [1, 2], "label": ["one", "two"]})
+        self.write("tags", {"id": [2], "tag": ["kept"]})
+        self.client.create_namespace(ln.CreateNamespaceRequest(id=["other"]))
+        self.write("notes", {"id": [7]}, namespace="other")
+
+        def run(query: str, namespace: str | None) -> dict:
+            return self.http.post("/api/query", json={"query": query, "namespace": namespace}).json
+
+        self.assertEqual(run("SELECT count(*) FROM notes", "demo")["rows"], [[2]])
+        self.assertEqual(run("SELECT id FROM notes", "other")["rows"], [[7]])
+        joined = run("SELECT label, tag FROM notes JOIN tags USING (id)", "demo")
+        self.assertEqual(joined["rows"], [["two", "kept"]])
+        mixed = run("SELECT count(*) FROM notes, 'other/notes.lance'", "demo")
+        self.assertEqual(mixed["rows"], [[2]])
+        self.assertIn("notes does not exist", run("SELECT * FROM notes", None)["error"])
+        self.assertIn("nope does not exist", run("SELECT * FROM nope", "demo")["error"])
+
     def test_ranges(self) -> None:
         image = jpeg()
         self.write("images", {"file": lance.blob_array([image])})

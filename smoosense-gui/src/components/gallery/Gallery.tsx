@@ -8,6 +8,7 @@ import { isVisualType } from '@/lib/utils/renderTypeUtils'
 import { toast } from 'sonner'
 import GalleryControls from './GalleryControls'
 import GalleryItem from './GalleryItem'
+import PaginationBar from '@/components/ui/PaginationBar'
 
 export default function Gallery() {
   const dispatch = useAppDispatch()
@@ -106,6 +107,7 @@ export default function Gallery() {
           {rowData.map((row, index) => renderGalleryItem(row, index))}
         </div>
       </div>
+      <PaginationBar />
     </div>
   )
 }

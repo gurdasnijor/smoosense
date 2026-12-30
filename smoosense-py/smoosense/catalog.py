@@ -162,21 +162,36 @@ class Catalog:
         """Reread each table the next time a query names it."""
         self._loaded.clear()
 
-    def cursor(self, query: str) -> duckdb.DuckDBPyConnection:
-        """A cursor with every catalog table the query names loaded."""
+    def cursor(self, query: str, namespace: str | None = None) -> duckdb.DuckDBPyConnection:
+        """A cursor with every catalog table the query names loaded.
+
+        In a namespace, its tables also answer to their bare names, as views of this cursor alone.
+        """
         cursor = self.db.cursor()
         try:
             names: Iterable[str] = cursor.get_table_names(query)
         except duckdb.BinderException:
             # A USING join binds before the tables exist.
-            names = QUOTED.findall(query)
+            found: list[str] = QUOTED.findall(query)
+            if namespace:
+                words = set(re.findall(r"\w+", query))
+                found += [name for name in self.tables(namespace) if name in words]
+            names = found
         for name in names:
             if name.endswith(SUFFIX) and "/" in name:
                 self.load(name.removesuffix(SUFFIX))
+            elif namespace and "/" not in name:
+                try:
+                    self.load(f"{namespace}/{name}")
+                except FileNotFoundError:
+                    continue
+                path = f"{namespace}/{name}{SUFFIX}".replace('"', '""')
+                bare = name.replace('"', '""')
+                cursor.execute(f'CREATE OR REPLACE TEMP VIEW "{bare}" AS FROM "{path}"')
         return cursor
 
-    def query(self, sql: str) -> tuple[list[str], list[Any]]:
-        with self.cursor(sql) as cursor:
+    def query(self, sql: str, namespace: str | None = None) -> tuple[list[str], list[Any]]:
+        with self.cursor(sql, namespace) as cursor:
             statements = cursor.extract_statements(sql)
             if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
                 raise InvalidInputException("Enter a single SELECT query")
@@ -267,7 +282,8 @@ def catalog_blueprint(catalog: Catalog) -> Blueprint:
     @handle_api_errors
     def overview() -> Response:
         names = catalog.namespaces()
-        with ThreadPoolExecutor(6) as pool:
+        # One listing per namespace, all at once: the wait is the store's, not this process's.
+        with ThreadPoolExecutor(min(32, len(names)) or 1) as pool:
             return jsonify(dict(zip(names, pool.map(catalog.tables, names), strict=True)))
 
     @bp.post("/api/query")
@@ -275,14 +291,15 @@ def catalog_blueprint(catalog: Catalog) -> Blueprint:
     @handle_api_errors
     def run_query() -> Response:
         start = default_timer()
-        sql = (request.json or {}).get("query")
+        body = request.json or {}
+        sql = body.get("query")
         if not sql:
             raise InvalidInputException("query is required in JSON body")
         columns: list[str] = []
         rows: list[Any] = []
         error = None
         try:
-            columns, rows = catalog.query(sql)
+            columns, rows = catalog.query(sql, body.get("namespace"))
             rows = serialize(catalog.resolve(rows, origin()))
         except (duckdb.Error, InvalidInputException, OSError, ValueError) as exc:
             error = str(exc)
