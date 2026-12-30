@@ -11,6 +11,8 @@ import { NAVBAR_HEIGHT } from '@/constants'
 interface NavbarSkeletonProps {
   className?: string
   title?: string
+  /** Shown beside the logo: where the page is. */
+  lead?: ReactNode
   tabList?: ReactNode
   iconButtons?: ReactNode[]
   globalSettingsContext?: 'Table' | 'FolderBrowser'
@@ -20,6 +22,7 @@ interface NavbarSkeletonProps {
 export default function NavbarSkeleton({
   className = "",
   title,
+  lead,
   tabList,
   iconButtons = [],
   globalSettingsContext,
@@ -36,8 +39,9 @@ export default function NavbarSkeleton({
       {/* Main navbar level */}
       <div className="flex items-center px-4 w-full" style={{ height: `${NAVBAR_HEIGHT}px` }}>
         {/* Logo - leftmost */}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-4">
           <Logo />
+          {lead}
         </div>
 
         {/* Title or Tab list - center, or flex spacer if neither */}
