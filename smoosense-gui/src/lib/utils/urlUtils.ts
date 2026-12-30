@@ -37,6 +37,13 @@ export const isOnCloud = (fullPath: string): string => {
 }
 
 /**
+ * The poster image of a video served by a Lance catalog. Other sources have none.
+ */
+export function videoPosterUrl(src: string): string | undefined {
+  return /\/media\/.+\/\d+\/[^/]+\/\d+\.\w+$/.test(src) ? `${src}?poster=1` : undefined
+}
+
+/**
  * Check if a URL points to a specific file type
  */
 export function isUrlOfType(url: string, type: FileType): boolean {

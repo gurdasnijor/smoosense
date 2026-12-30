@@ -79,7 +79,7 @@ const initialState: UiState = {
   galleryCaptionHeight: 60,
   cropMediaToFitCover: false,
   galleryVideoMuted: true,
-  autoPlayAllVideos: true,
+  autoPlayAllVideos: false,
   showRowDetailsPanel: true,
   histogramBreakdownColumn: null,
   histogramColumn: '',

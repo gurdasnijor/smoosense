@@ -7,7 +7,8 @@ import IconDialog from '@/components/common/IconDialog'
 import AssistantPopover from '@/lib/features/assistant/AssistantPopover'
 import TableSharePopover from './TableSharePopover'
 import { useAIQuickActions } from '@/lib/hooks/useAIQuickActions'
-import { Folder } from 'lucide-react'
+import { Database, Folder } from 'lucide-react'
+import CatalogBrowser, { useCatalogMode } from '@/components/catalog/CatalogBrowser'
 import DebugStateViewer from '@/components/debug/DebugStateViewer'
 import SqlHistoryViewer from '@/components/debug/SqlHistoryViewer'
 import NavbarSkeleton from './NavbarSkeleton'
@@ -23,6 +24,8 @@ export default function TableNavbar() {
   const dispatch = useAppDispatch()
   const debugMode = useAppSelector((state) => state.ui.debugMode)
   const activeTab = useAppSelector((state) => state.ui.activeTab)
+  const tablePath = useAppSelector((state) => state.ui.tablePath)
+  const catalog = useCatalogMode()
   const { hasData: hasQuickActions } = useAIQuickActions()
   
   // Handle opening folder browser - no need to set path as it's handled by rootFolder state
@@ -64,7 +67,19 @@ export default function TableNavbar() {
     <FileInfoDialog key="fileinfo" />,
     ...(hasQuickActions ? [<AssistantPopover key="assistant" />] : []),
 
-    <IconDialog
+    catalog ? (
+      <IconDialog
+        key="catalog"
+        icon={<Database />}
+        tooltip="Open another table"
+        title="Open another table"
+        width="640px"
+        height="80vh"
+        buttonClassName="h-8 px-2"
+      >
+        <CatalogBrowser current={tablePath ?? undefined} />
+      </IconDialog>
+    ) : <IconDialog
       key="folder"
       icon={<Folder />}
       tooltip="Browse files in the same folder"

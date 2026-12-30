@@ -4,8 +4,20 @@ import HomeNavBar from '@/components/layout/HomeNavBar'
 import BackToWork from '@/components/home/BackToWork'
 import HomeInfoSection from '@/components/home/HomeInfoSection'
 import ExampleVisualization from '@/components/home/ExampleVisualization'
+import CatalogBrowser, { useCatalogMode } from '@/components/catalog/CatalogBrowser'
 
 export default function Home() {
+  const catalog = useCatalogMode()
+  if (catalog) {
+    return (
+      <div className="h-screen flex flex-col bg-background">
+        <HomeNavBar />
+        <main className="container mx-auto flex-1 min-h-0 px-4 py-8">
+          <CatalogBrowser />
+        </main>
+      </div>
+    )
+  }
   return (
     <div className="min-h-screen bg-background">
       <HomeNavBar />
