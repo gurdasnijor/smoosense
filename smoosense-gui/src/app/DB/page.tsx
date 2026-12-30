@@ -5,10 +5,12 @@ import { useSearchParams } from 'next/navigation'
 import { pathBasename } from '@/lib/utils/pathUtils'
 import FolderBrowserNavbar from '@/components/layout/FolderBrowserNavbar'
 import DBContent from '@/components/db/DBContent'
+import { catalogQueryUrl, useCatalogMode } from '@/components/catalog/CatalogBrowser'
 
 function DBPageContent() {
   const searchParams = useSearchParams()
   const dbPath = searchParams.get('dbPath')
+  const catalog = useCatalogMode()
 
   // Set document title based on dbPath
   useEffect(() => {
@@ -49,7 +51,12 @@ function DBPageContent() {
       <FolderBrowserNavbar title={`Database @ ${dbPath}`} />
       <main className="h-[calc(100vh-56px)]">
         <div className="h-full flex flex-col">
-          <div className="flex-1">
+          {catalog && (
+            <a className="self-end px-4 pt-2 text-sm text-primary hover:underline" href={catalogQueryUrl(dbPath)}>
+              Write SQL
+            </a>
+          )}
+          <div className="flex-1 min-h-0">
             <DBContent dbPath={dbPath} />
           </div>
         </div>

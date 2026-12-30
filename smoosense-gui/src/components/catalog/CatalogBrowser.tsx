@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AlertCircle, Database, Loader2, Table, Terminal } from 'lucide-react'
+import { AlertCircle, Database, Loader2, Table } from 'lucide-react'
 import {
   Command,
   CommandEmpty,
@@ -35,7 +35,10 @@ export const catalogNamespaceUrl = (namespace: string) =>
 export const catalogQueryUrl = (namespace?: string) =>
   namespace ? `./Query?namespace=${encodeURIComponent(namespace)}` : './Query'
 
-/** Every namespace and table of the catalog, with a filter. */
+/**
+ * The catalog's datasets, one row each. A row opens the dataset's page: its tables, their sizes and previews.
+ * The filter matches a dataset by its tables' names too. With a table open, that dataset's tables come first.
+ */
 export default function CatalogBrowser({ current }: { current?: string }) {
   const [tables, setTables] = useState<Record<string, string[]> | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -67,43 +70,54 @@ export default function CatalogBrowser({ current }: { current?: string }) {
     )
   }
 
+  const open = current?.includes('/') ? current.slice(0, current.lastIndexOf('/')) : null
+
   return (
-    <Command className="h-full w-full rounded-lg border">
-      <CommandInput placeholder="Find a table..." autoFocus />
+    <Command
+      className="h-full w-full rounded-lg border"
+      // Names are matched as written: the default also matches letters scattered through a name.
+      filter={(value, search, keywords) =>
+        [value, ...(keywords ?? [])].some((name) => name.toLowerCase().includes(search.toLowerCase())) ? 1 : 0
+      }
+    >
+      <CommandInput placeholder="Find a dataset or a table..." autoFocus />
       <CommandList className="max-h-none flex-1">
-        <CommandEmpty>No table matches.</CommandEmpty>
-        {Object.entries(tables).map(([namespace, names]) => (
-          <CommandGroup key={namespace} heading={namespace}>
-            <CommandItem
-              value={namespace}
-              onSelect={() => window.location.assign(catalogNamespaceUrl(namespace))}
-            >
-              <Database className="h-4 w-4 text-muted-foreground" />
-              <span className="text-muted-foreground">
-                {names.length} {names.length === 1 ? 'table' : 'tables'}: versions, indices and previews
-              </span>
-            </CommandItem>
-            <CommandItem
-              value={`${namespace} sql`}
-              onSelect={() => window.location.assign(catalogQueryUrl(namespace))}
-            >
-              <Terminal className="h-4 w-4 text-muted-foreground" />
-              <span className="text-muted-foreground">Write SQL in {namespace}</span>
-            </CommandItem>
-            {names.map((name) => (
+        <CommandEmpty>No dataset or table matches.</CommandEmpty>
+        {open && tables[open] && (
+          <CommandGroup heading={open}>
+            {tables[open].map((name) => (
               <CommandItem
                 key={name}
-                value={`${namespace}/${name}`}
-                onSelect={() => window.location.assign(catalogTableUrl(namespace, name))}
+                value={`${open}/${name}`}
+                onSelect={() => window.location.assign(catalogTableUrl(open, name))}
               >
                 <Table className="h-4 w-4 text-muted-foreground" />
-                <span className={`${namespace}/${name}.lance` === current ? 'font-semibold' : ''}>
-                  {name}
-                </span>
+                <span className={`${open}/${name}.lance` === current ? 'font-semibold' : ''}>{name}</span>
               </CommandItem>
             ))}
           </CommandGroup>
-        ))}
+        )}
+        <CommandGroup heading="Datasets">
+          {Object.entries(tables).map(([namespace, names]) => (
+            <CommandItem
+              key={namespace}
+              value={namespace}
+              keywords={names}
+              onSelect={() => window.location.assign(catalogNamespaceUrl(namespace))}
+            >
+              <Database className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="shrink-0 font-medium">{namespace}</span>
+              <span className="truncate text-xs text-muted-foreground">{names.join(', ')}</span>
+              <a
+                className="ml-auto shrink-0 text-xs text-primary hover:underline"
+                href={catalogQueryUrl(namespace)}
+                onClick={(event) => event.stopPropagation()}
+              >
+                Write SQL
+              </a>
+            </CommandItem>
+          ))}
+        </CommandGroup>
       </CommandList>
     </Command>
   )
