@@ -24,3 +24,6 @@ build
 .idea
 smoosense/statics/cache
 data/readme.md
+
+# Built from smoosense-gui by the wheel workflow.
+smoosense/statics
