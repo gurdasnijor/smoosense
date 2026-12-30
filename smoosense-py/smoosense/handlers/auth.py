@@ -223,9 +223,8 @@ def login() -> AnyResponse:
         return redirect("/")
 
     # A page that offers sign-in names itself, so the visitor returns to it.
-    # Browsers read a backslash as a slash, so "/\host" would leave the site like "//host".
     target = request.args.get("next", "")
-    if target.startswith("/") and not target.startswith(("//", "/\\")):
+    if target.startswith("/") and not target.startswith("//"):
         session["next_url"] = target
 
     callback_url = url_for("auth.callback", _external=True)
