@@ -76,4 +76,25 @@ describe('CatalogBrowser', () => {
     expect(use).toHaveBeenCalledWith('archive')
     expect(window.location.search).toBe('')
   })
+
+  it('offers a tab of the host application on the namespaces that have its tables', async () => {
+    const page = window as Window & { TABS?: boolean }
+    page.TABS = true
+    const catalog = global.fetch
+    global.fetch = jest.fn(async (url: string) =>
+      url.endsWith('/tabs')
+        ? { ok: true, json: async () => [{ name: 'studio', label: 'Studio', tables: ['images', 'notes'] }] }
+        : catalog(url),
+    ) as unknown as typeof fetch
+    try {
+      render(<CatalogBrowser />)
+
+      const link = await screen.findByText('Studio')
+      expect(link.getAttribute('href')).toBe('./Tab?name=studio&namespace=demo')
+      fireEvent.click(namespaces()[1])
+      expect(screen.queryByText('Studio')).toBeNull()
+    } finally {
+      delete page.TABS
+    }
+  })
 })
