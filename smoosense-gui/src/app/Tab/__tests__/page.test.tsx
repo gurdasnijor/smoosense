@@ -15,15 +15,13 @@ const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json:
 
 describe('Tab page', () => {
   let viewer: TabViewer
-  const close = jest.fn()
 
   beforeEach(() => {
     jest.clearAllMocks()
     ;(loadTab as jest.Mock).mockResolvedValue({
-      default: (root: HTMLElement, given: TabViewer) => {
-        root.textContent = 'the studio'
-        viewer = given
-        return close
+      default: (props: { viewer: TabViewer }) => {
+        viewer = props.viewer
+        return <p>the studio</p>
       },
     })
     global.fetch = jest.fn(async (url: string, request?: RequestInit) => {
@@ -44,17 +42,14 @@ describe('Tab page', () => {
     )
   }
 
-  it('hands the host module its element and the namespace, and closes it when the page goes', async () => {
-    const page = open('name=studio&namespace=demo')
+  it('renders the host component and hands it the namespace and a way to read it', async () => {
+    open('name=studio&namespace=demo')
 
     expect(await screen.findByText('the studio')).toBeTruthy()
     expect(loadTab).toHaveBeenCalledWith('studio')
     expect(viewer.namespace).toBe('demo')
     expect(await viewer.query('SELECT id, seconds FROM clips')).toEqual([{ id: 'a', seconds: 2 }])
     expect((global.fetch as jest.Mock).mock.calls.at(-1)[1].body).toContain('"namespace":"demo"')
-
-    page.unmount()
-    expect(close).toHaveBeenCalled()
   })
 
   it('offers sign-in when a run needs it, with the way back to the page as it is', async () => {

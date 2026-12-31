@@ -1,5 +1,7 @@
+import type { ComponentType } from 'react'
 import { API_PREFIX } from '@/lib/utils/urlUtils'
-import type { FieldValue } from './engines'
+import { provideKit } from '@/kit'
+import type { TabProps, TabViewer } from '../../../public/kit/index'
 
 /** A page of the host application's, shown inside the viewer. */
 export interface Tab {
@@ -9,28 +11,11 @@ export interface Tab {
   tables: string[]
 }
 
-/** What a tab's module is handed besides the element it draws in. */
-export interface TabViewer {
-  /** The namespace the tab is open on. */
-  namespace: string
-  /** The rows of one DuckDB SELECT over the namespace's tables, keyed by column. */
-  query: (sql: string) => Promise<Record<string, unknown>[]>
-  /**
-   * Run an action of an engine and wait for its output. The caller names the run, and
-   * submitting a name again follows that run instead of starting another, so a tab that
-   * keeps the name can pick its run up after a reload. A visitor who is not signed in is
-   * offered sign-in by the viewer, and the call fails with an error named SignInRequired.
-   */
-  run: (
-    engine: string,
-    id: string,
-    call: { action: string; sql?: string; args?: Record<string, FieldValue> },
-  ) => Promise<Record<string, unknown>>
-}
+export type { TabViewer }
 
-/** A tab's index.js. What it returns is called when the tab closes. */
+/** A tab's index.js: the component the viewer renders under its navigation. */
 export interface TabModule {
-  default: (root: HTMLElement, viewer: TabViewer) => void | (() => void)
+  default: ComponentType<TabProps>
 }
 
 export function hasTabs(): boolean {
@@ -50,6 +35,11 @@ export const missing = (tab: Tab, tables: string[]) => tab.tables.filter((name) 
 export const tabUrl = (tab: string, namespace?: string | null) =>
   `./Tab?name=${encodeURIComponent(tab)}${namespace ? `&namespace=${encodeURIComponent(namespace)}` : ''}`
 
-/** The host's module, from the folder the viewer serves for the tab. The bundler leaves this import alone. */
-export const loadTab = (name: string): Promise<TabModule> =>
-  import(/* webpackIgnore: true */ new URL(`./tabs/${encodeURIComponent(name)}/index.js`, document.baseURI).href)
+/**
+ * The host's module, from the folder the viewer serves for the tab. The bundler leaves this
+ * import alone, and the page's import map gives the module the viewer's React and kit.
+ */
+export const loadTab = (name: string): Promise<TabModule> => {
+  provideKit()
+  return import(/* webpackIgnore: true */ new URL(`./tabs/${encodeURIComponent(name)}/index.js`, document.baseURI).href)
+}

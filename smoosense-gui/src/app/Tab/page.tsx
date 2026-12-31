@@ -1,26 +1,26 @@
 'use client'
 
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useAppDispatch } from '@/lib/hooks'
 import NavbarSkeleton from '@/components/layout/NavbarSkeleton'
 import CatalogButton from '@/components/catalog/CatalogButton'
 import { executeQuery } from '@/lib/api/queries'
 import { finishEngineRun, SignInRequired } from '@/lib/api/engines'
-import { fetchTabs, loadTab, missing, tabUrl, type Tab, type TabViewer } from '@/lib/api/tabs'
+import { fetchTabs, loadTab, missing, tabUrl, type Tab, type TabModule, type TabViewer } from '@/lib/api/tabs'
 import { API_PREFIX } from '@/lib/utils/urlUtils'
 
-/** A tab of the host application's: the viewer's navigation over a module the host supplies. */
+/** A tab of the host application's: the viewer's navigation over a component the host supplies. */
 function TabPageInner() {
   const params = useSearchParams()
   const name = params.get('name')
   const namespace = params.get('namespace')
   const dispatch = useAppDispatch()
-  const root = useRef<HTMLDivElement>(null)
   const [tab, setTab] = useState<Tab | null>(null)
   const [tables, setTables] = useState<Record<string, string[]> | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [signIn, setSignIn] = useState(false)
+  const [Content, setContent] = useState<TabModule['default'] | null>(null)
 
   useEffect(() => {
     fetchTabs()
@@ -41,11 +41,11 @@ function TabPageInner() {
   }, [tab, namespace])
 
   const lacks = tab && namespace && tables ? missing(tab, tables[namespace] ?? []) : null
+  const ready = Boolean(tab && namespace && lacks && lacks.length === 0)
 
-  useEffect(() => {
-    const element = root.current
-    if (!tab || !namespace || !element || !lacks || lacks.length) return
-    const viewer: TabViewer = {
+  const viewer = useMemo<TabViewer | null>(() => {
+    if (!tab || !namespace) return null
+    return {
       namespace,
       query: async (sql) => {
         const result = await executeQuery(sql, `tab:${tab.name}`, dispatch, namespace)
@@ -66,21 +66,20 @@ function TabPageInner() {
         }
       },
     }
+  }, [tab, namespace, dispatch])
+
+  useEffect(() => {
+    if (!tab || !ready) return
     let open = true
-    let close: void | (() => void)
     loadTab(tab.name)
-      .then((module) => {
-        if (open) close = module.default(element, viewer)
-      })
+      // A component is a function, which a state setter would call.
+      .then((module) => open && setContent(() => module.default))
       .catch((error) => open && setProblem(`${tab.label} could not be loaded: ${error.message}`))
     return () => {
       open = false
-      if (close) close()
-      element.replaceChildren()
+      setContent(null)
     }
-    // `lacks` is derived from the three it follows.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, namespace, tables, dispatch])
+  }, [tab, ready])
 
   const picker = (
     <CatalogButton
@@ -133,7 +132,7 @@ function TabPageInner() {
       )}
       <main className="min-w-0 flex-1">
         {/* A plain block of the page's width, whatever the tab's own styles do to it. */}
-        <div ref={root} />
+        <div>{Content && viewer && ready && <Content viewer={viewer} />}</div>
       </main>
     </div>
   )
