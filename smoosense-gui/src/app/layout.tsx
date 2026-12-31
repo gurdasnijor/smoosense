@@ -3,6 +3,7 @@ import "./globals.css";
 import StoreProvider from '@/components/providers/StoreProvider';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { ToasterProvider } from '@/components/providers/ToasterProvider';
+import { TAB_IMPORTS } from '@/kit/imports';
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -22,6 +23,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <script type="importmap" dangerouslySetInnerHTML={{ __html: JSON.stringify(TAB_IMPORTS) }} />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}

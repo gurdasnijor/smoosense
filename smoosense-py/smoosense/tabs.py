@@ -2,9 +2,11 @@
 
 A tab is a folder of static files whose ``index.js`` is a JavaScript module. The viewer
 serves the folder, offers the tab on the namespaces that have its tables and loads the module
-into a page of its own, under its navigation. The module's default export receives the
-element to draw in and the viewer's means of reading and running, so a tab holds no client of
-the routes and no sign-in of its own. The viewer knows nothing else about what a tab does.
+into a page of its own, under its navigation. The module's default export is a React component.
+It is given the viewer's means of reading and running, so a tab holds no client of the routes
+and no sign-in of its own, and it imports ``react`` and the viewer's components from
+``smoosense/kit``, which the page supplies. ``statics/kit/index.d.ts`` types what it is given.
+The viewer knows nothing else about what a tab does.
 """
 
 from flask import Blueprint, Response, abort, jsonify, send_from_directory

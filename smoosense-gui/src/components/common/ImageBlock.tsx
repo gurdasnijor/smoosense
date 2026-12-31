@@ -10,6 +10,7 @@ interface ImageBlockProps {
   style?: React.CSSProperties
   neverFitCover?: boolean
   showPopover?: boolean
+  loading?: 'eager' | 'lazy'
 }
 
 export default function ImageBlock({
@@ -18,7 +19,8 @@ export default function ImageBlock({
   className = '',
   style,
   neverFitCover = false,
-  showPopover = false
+  showPopover = false,
+  loading
 }: ImageBlockProps) {
   const cropMediaToFitCover = useAppSelector((state) => state.ui.cropMediaToFitCover)
 
@@ -36,6 +38,7 @@ export default function ImageBlock({
       alt={alt}
       className={finalClassName}
       style={style}
+      loading={loading}
       onError={handleError}
     />
   )
