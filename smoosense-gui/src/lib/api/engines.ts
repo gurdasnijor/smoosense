@@ -132,3 +132,21 @@ export async function fetchEngineRun(engine: string, id: string): Promise<Engine
   if (!response.ok) throw await failure(response)
   return response.json()
 }
+
+/** Submit a run and wait for it to end. Its output on success, its error otherwise. */
+export async function finishEngineRun(
+  engine: string,
+  id: string,
+  body: Parameters<typeof submitEngineRun>[2],
+): Promise<Record<string, unknown>> {
+  await submitEngineRun(engine, id, body)
+  for (;;) {
+    const state = await fetchEngineRun(engine, id)
+    // The server forgets runs when it restarts.
+    if (!state) throw new Error('The server no longer has this run. Check its table before running it again.')
+    if (state.status === 'FAILED') throw new Error(state.error || 'The run failed')
+    if (state.status === 'SUCCEEDED') return state.output ?? {}
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
+}
+

@@ -35,12 +35,15 @@ class SmooSenseApp:
         folder_shortcuts: dict[str, str] | None = None,
         catalog: Any = None,
         engines: Any = None,
+        tabs: Any = None,
     ):
         # A smoosense.catalog.Catalog. The app then serves only its tables: no file system,
         # S3 or shell routes.
         self.catalog = catalog
         # smoosense.engines.Engine objects: what the Query tab can run besides DuckDB.
         self.engines = list(engines or [])
+        # smoosense.tabs.Tab objects: pages of the host application's, shown inside the viewer.
+        self.tabs = list(tabs or [])
         self.s3_client = s3_client if s3_client is not None else boto3.client("s3")
 
         # Check if S3/AWS configuration is available
@@ -69,6 +72,7 @@ class SmooSenseApp:
             "LOCAL_FOLDER_PREFIX": self.local_folder_prefix,
             "CATALOG": catalog is not None,
             "ENGINES": bool(engines),
+            "TABS": bool(tabs),
         }
 
     def _is_local_request(self) -> bool:
@@ -139,6 +143,10 @@ class SmooSenseApp:
 
             reread = self.catalog.forget if self.catalog is not None else None
             app.register_blueprint(engines_blueprint(self.engines, reread))
+        if self.tabs:
+            from smoosense.tabs import tabs_blueprint
+
+            app.register_blueprint(tabs_blueprint(self.tabs))
         if self.catalog is not None:
             from smoosense.catalog import catalog_blueprint
 

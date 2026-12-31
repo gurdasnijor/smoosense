@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Database, Folder, Loader2, Search, Table } from 'lucide-react'
 import { API_PREFIX } from '@/lib/utils/urlUtils'
+import { fetchTabs, hasTabs, missing, tabUrl, type Tab } from '@/lib/api/tabs'
 
 /** Whether the server serves a Lance namespace catalog rather than a file system. */
 export function isCatalogMode(): boolean {
@@ -107,6 +108,11 @@ export default function CatalogBrowser({ current, onUse }: { current?: string; o
   const [tables, setTables] = useState<Record<string, string[]> | null>(null)
   const [details, setDetails] = useState<Record<string, Record<string, Details> | null>>({})
   const [error, setError] = useState<string | null>(null)
+  // The host application's tabs. A namespace offers the ones whose tables it has.
+  const [tabs, setTabs] = useState<Tab[]>([])
+  useEffect(() => {
+    if (hasTabs()) fetchTabs().then(setTabs).catch((failure) => console.error(failure))
+  }, [])
   const [search, setSearch] = useState('')
   const [chosen, setChosen] = useState<string | null>(() => {
     if (current?.includes('/')) return current.slice(0, current.lastIndexOf('/'))
@@ -311,6 +317,18 @@ export default function CatalogBrowser({ current, onUse }: { current?: string; o
                     Write SQL
                   </a>
                 )}
+                {!onUse &&
+                  tabs
+                    .filter((tab) => !missing(tab, tables[selected]).length)
+                    .map((tab) => (
+                      <a
+                        key={tab.name}
+                        className="text-xs font-normal text-primary hover:underline"
+                        href={tabUrl(tab.name, selected)}
+                      >
+                        {tab.label}
+                      </a>
+                    ))}
                 <a
                   className="text-xs font-normal text-primary hover:underline"
                   href={catalogNamespaceUrl(selected)}
