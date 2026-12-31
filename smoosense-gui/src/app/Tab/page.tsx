@@ -131,7 +131,10 @@ function TabPageInner() {
           {tab.label} reads {tab.tables.join(', ')}. {namespace} has no {lacks.join(', ')}.
         </p>
       )}
-      <main ref={root} className="min-w-0 flex-1" />
+      <main className="min-w-0 flex-1">
+        {/* A plain block of the page's width, whatever the tab's own styles do to it. */}
+        <div ref={root} />
+      </main>
     </div>
   )
 }
